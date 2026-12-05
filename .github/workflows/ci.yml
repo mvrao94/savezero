@@ -62,6 +62,10 @@ jobs:
       run: |
         python -c "import cleaner; import config; print('Imports successful')"
 
+    - name: Run unit tests
+      run: |
+        python -m unittest discover -s tests -v
+
     - name: Validate package installation
       run: |
         pip install -e .

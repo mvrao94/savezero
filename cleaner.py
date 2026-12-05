@@ -201,7 +201,8 @@ class SaveZeroCleanser:
         self._graphql_cache_path: Path = Path.home() / ".savezero_graphql_cache.json"
         self._captured_unsave_template: Optional[Dict[str, Any]] = None
         self._using_cached_template: bool = False
-        self._cached_consecutive_failures: int = 0
+        self._consecutive_template_failures: int = 0
+        self._recaptured_on_failure: bool = False
         self._load_graphql_cache()
 
     # -------------------------------------------------------------------------
@@ -707,12 +708,42 @@ class SaveZeroCleanser:
         """Clears the in-memory and on-disk GraphQL template when expired or stale."""
         self._captured_unsave_template = None
         self._using_cached_template = False
-        self._cached_consecutive_failures = 0
+        self._consecutive_template_failures = 0
         try:
             if self._graphql_cache_path.exists():
                 self._graphql_cache_path.unlink()
         except OSError as e:
             logger.debug(f"[API Cache] Could not remove GraphQL cache: {e}")
+
+    @staticmethod
+    def _is_devtools_disconnect(exc: BaseException) -> bool:
+        """Return True if an exception indicates a dropped Chrome DevTools session."""
+        err_str = str(exc).lower()
+        return any(
+            token in err_str
+            for token in (
+                "invalid session id",
+                "disconnected",
+                "not connected to devtools",
+                "no such window",
+            )
+        )
+
+    def _recover_driver(self, target_url: str, attempt: int, max_attempts: int) -> None:
+        """Tear down a broken Chrome session and relaunch at target_url."""
+        logger.warning(
+            f"\n[SELF-HEALING RECOVERY] Chrome connection dropped."
+            f"\nAuto-restarting Chrome and resuming cleanly (attempt {attempt}/{max_attempts})...\n"
+        )
+        try:
+            self.cleanup()
+        except Exception:
+            pass
+        time.sleep(4)
+        self.init_driver()
+        self.driver.get(target_url)
+        self.jitter_sleep(4.0, 6.0)
+        self.ensure_authenticated(target_url)
 
     def shortcode_to_media_id(self, shortcode: str) -> int:
         """Converts an Instagram Base64 URL shortcode into its 64-bit integer media_id.
@@ -961,6 +992,7 @@ class SaveZeroCleanser:
         fallback_to_ui = False
 
         while reconnect_attempts < max_session_reconnects:
+            reconnecting = False
             try:
                 while True:
                     self.detect_action_block()
@@ -1037,17 +1069,19 @@ class SaveZeroCleanser:
                             self.cleared_count += 1
                             self.processed_shortcodes.add(shortcode)
                             self.attempt_counts.pop(shortcode, None)
-                            self._cached_consecutive_failures = 0
+                            self._consecutive_template_failures = 0
+                            self._recaptured_on_failure = False
                         elif status_code == 400 and "checkpoint_required" in str(resp):
                             raise ActionBlockedException("Instagram checkpoint challenge required.")
                         elif status_code == 429:
                             raise ActionBlockedException("Rate limit 429 received from Instagram.")
-                        elif self._using_cached_template and self._cached_consecutive_failures >= 1:
+                        elif self._consecutive_template_failures >= 1 and not self._recaptured_on_failure:
                             logger.warning(
-                                f"[API Cache] Cached GraphQL template failed repeatedly (status {status_code}). "
+                                f"[API Capture] GraphQL template failed repeatedly (status {status_code}). "
                                 "Clearing cache and re-capturing live request..."
                             )
                             self._clear_graphql_cache()
+                            self._recaptured_on_failure = True
                             self.attempt_counts.pop(shortcode, None)
                             if self.capture_live_unsave_template(elem, href, shortcode, media_id):
                                 reconnect_attempts = 0
@@ -1071,8 +1105,7 @@ class SaveZeroCleanser:
                             self.processed_shortcodes.add(shortcode)
                             self.attempt_counts.pop(shortcode, None)
                         else:
-                            if self._using_cached_template:
-                                self._cached_consecutive_failures += 1
+                            self._consecutive_template_failures += 1
                             err_detail = ""
                             if isinstance(json_payload, dict) and json_payload.get("errors"):
                                 err_detail = f" -> {json_payload['errors']}"
@@ -1108,36 +1141,17 @@ class SaveZeroCleanser:
                 )
                 break
             except (WebDriverException, Exception) as e:
-                err_str = str(e).lower()
-                if (
-                    "invalid session id" in err_str
-                    or "disconnected" in err_str
-                    or "not connected to devtools" in err_str
-                    or "no such window" in err_str
-                ):
+                if self._is_devtools_disconnect(e):
                     reconnect_attempts += 1
-                    logger.warning(
-                        f"\n[SELF-HEALING RECOVERY] Chrome connection dropped ({getattr(e, 'msg', e)})."
-                        f"\nAuto-restarting Chrome and resuming cleanly (attempt {reconnect_attempts}/{max_session_reconnects})...\n"
-                    )
-                    try:
-                        self.cleanup()
-                    except Exception:
-                        pass
-                    time.sleep(4)
-                    self.init_driver()
-                    self.driver.get(target_url)
-                    self.jitter_sleep(4.0, 6.0)
-                    self.ensure_authenticated(target_url)
+                    self._recover_driver(target_url, reconnect_attempts, max_session_reconnects)
                     idle_scroll_count = 0
+                    reconnecting = True
                     continue
                 else:
                     logger.exception(f"Unexpected error in API mode: {e}")
                     break
             finally:
-                if not fallback_to_ui and (
-                    reconnect_attempts == 0 or reconnect_attempts >= max_session_reconnects
-                ):
+                if not fallback_to_ui and not reconnecting:
                     elapsed = round(time.time() - start_time, 1)
                     self.print_summary(elapsed)
                     self.cleanup()
@@ -1183,6 +1197,7 @@ class SaveZeroCleanser:
         reconnect_attempts = 0
 
         while reconnect_attempts < max_session_reconnects:
+            reconnecting = False
             try:
                 while True:
                     self.detect_action_block()
@@ -1264,34 +1279,17 @@ class SaveZeroCleanser:
                 )
                 break
             except (WebDriverException, Exception) as e:
-                err_str = str(e).lower()
-                if (
-                    "invalid session id" in err_str
-                    or "disconnected" in err_str
-                    or "not connected to devtools" in err_str
-                    or "no such window" in err_str
-                ):
+                if self._is_devtools_disconnect(e):
                     reconnect_attempts += 1
-                    logger.warning(
-                        f"\n[SELF-HEALING RECOVERY] Chrome connection dropped ({getattr(e, 'msg', e)})."
-                        f"\nAuto-restarting Chrome and resuming cleanly (attempt {reconnect_attempts}/{max_session_reconnects})...\n"
-                    )
-                    try:
-                        self.cleanup()
-                    except Exception:
-                        pass
-                    time.sleep(4)
-                    self.init_driver()
-                    self.driver.get(target_url)
-                    self.jitter_sleep(4.0, 6.0)
-                    self.ensure_authenticated(target_url)
+                    self._recover_driver(target_url, reconnect_attempts, max_session_reconnects)
                     idle_scroll_count = 0
+                    reconnecting = True
                     continue
                 else:
                     logger.exception(f"Unexpected fatal error encountered: {e}")
                     break
             finally:
-                if reconnect_attempts == 0 or reconnect_attempts >= max_session_reconnects:
+                if not reconnecting:
                     elapsed = round(time.time() - start_time, 1)
                     self.print_summary(elapsed)
                     self.cleanup()
@@ -1357,10 +1355,8 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    # Instantiate runtime configuration
-    config = ScraperConfig()
-    if args.mode:
-        config.MODE = args.mode.lower()
+    # Instantiate runtime configuration (apply CLI mode before __post_init__ validation)
+    config = ScraperConfig(MODE=args.mode.lower()) if args.mode else ScraperConfig()
     if args.username:
         config.INSTAGRAM_USERNAME = args.username
         config.TARGET_SAVED_URL = f"https://www.instagram.com/{args.username}/saved/all-posts/"
