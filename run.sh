@@ -25,7 +25,7 @@ elif command -v python.exe &>/dev/null && has_dependencies "python.exe"; then
     PYTHON_CMD="python.exe"
 else
     echo "Error: No usable Python environment was found."
-    echo "Install Python 3.8+ and run this launcher again."
+    echo "Install Python 3.10+ and run this launcher again."
     exit 1
 fi
 
