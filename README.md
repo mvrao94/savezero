@@ -11,7 +11,7 @@
 ## ✨ Features
 
 - ⚡ **Dual Execution Modes**:
-  - **Fast In-Browser API Mode (Default)**: Executes asynchronous unsave calls directly via your authenticated browser session (`~1.5s per post`, clearing **~2,000+ posts/hour** without UI rendering lags).
+  - **Fast In-Browser API Mode (Default)**: Captures Instagram's live `/api/graphql` unsave mutation from a single UI click on first run, caches the template locally (`~/.savezero_graphql_cache.json`), and replays it via your authenticated browser session (`~1.5s per post`, clearing **~2,000+ posts/hour** without UI rendering lags). Automatically re-captures if Instagram rotates its GraphQL `doc_id` or tokens expire.
   - **Visual UI Mode**: Traverses the grid, inspects modal states, and simulates organic mouse clicks.
 - 🛡️ **Tiered Milestone Cooldowns**:
   - Micro-breathers (randomized 30s to 60s every 40 posts) to reduce request bursts.
@@ -160,6 +160,7 @@ The `run.bat` and `run.sh` launchers automatically create a project environment 
 - **Private Action Safety**: Unsaving posts is a private action on your own library and does not trigger public spam flags.
 - **Velocity Management**: Instagram enforces hourly action velocity limits. The built-in milestone pauses are pacing measures, not a guarantee that temporary action blocks will be avoided.
 - **Auto-Halt Protection**: API mode halts on a `429` response or an API response containing `"checkpoint_required"`. Both modes also scan for a set of known action-block indicators, but detection is not comprehensive.
+- **Safe Stop (`Ctrl+C`)**: Press `Ctrl+C` at any time to print the execution summary and close the browser cleanly. Your login session (`~/.savezero_session`) and GraphQL cache (`~/.savezero_graphql_cache.json`) are preserved for the next run.
 
 ---
 

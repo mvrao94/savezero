@@ -31,11 +31,13 @@ Usage:
 """
 
 import argparse
+import json
 import logging
 import os
 import random
 import sys
 import time
+from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
 from urllib.parse import urlparse
 
@@ -196,6 +198,11 @@ class SaveZeroCleanser:
         self.cleared_count: int = 0
         self.skipped_count: int = 0
         self.failed_count: int = 0
+        self._graphql_cache_path: Path = Path.home() / ".savezero_graphql_cache.json"
+        self._captured_unsave_template: Optional[Dict[str, Any]] = None
+        self._using_cached_template: bool = False
+        self._cached_consecutive_failures: int = 0
+        self._load_graphql_cache()
 
     # -------------------------------------------------------------------------
     # Driver Lifecycle & Anti-Fingerprinting
@@ -519,6 +526,14 @@ class SaveZeroCleanser:
             self.close_modal()
             return False
 
+        # Reset network capture right before the unsave click so modal-load queries are excluded
+        try:
+            self.driver.execute_script(
+                "if (window.__savezero_hooked) window.__savezero_capture = [];"
+            )
+        except Exception:
+            pass
+
         self.safe_click(remove_button, description="Remove Bookmark Button")
         self.jitter_sleep(
             self.config.MICRO_DELAY_MIN,
@@ -656,8 +671,49 @@ class SaveZeroCleanser:
             raise TimeoutException("Authentication timed out after 5 minutes.")
 
     # -------------------------------------------------------------------------
-    # Fast In-Browser API Mode
+    # Fast In-Browser API Mode (GraphQL Capture, Cache & Replay)
     # -------------------------------------------------------------------------
+    def _load_graphql_cache(self) -> None:
+        """Loads a previously captured GraphQL unsave template from disk."""
+        if not self._graphql_cache_path.exists():
+            return
+        try:
+            data = json.loads(self._graphql_cache_path.read_text(encoding="utf-8"))
+            if isinstance(data, dict) and data.get("url") and "body" in data:
+                self._captured_unsave_template = data
+                self._using_cached_template = True
+                logger.info(
+                    f"[API Cache] Loaded cached GraphQL template from '{self._graphql_cache_path}'."
+                )
+        except (OSError, json.JSONDecodeError) as e:
+            logger.debug(f"[API Cache] Could not load GraphQL cache: {e}")
+
+    def _save_graphql_cache(self) -> None:
+        """Persists the captured GraphQL unsave template to disk for future runs."""
+        if not self._captured_unsave_template:
+            return
+        try:
+            self._graphql_cache_path.write_text(
+                json.dumps(self._captured_unsave_template, indent=2),
+                encoding="utf-8",
+            )
+            logger.info(
+                f"[API Cache] Saved GraphQL template to '{self._graphql_cache_path}'."
+            )
+        except OSError as e:
+            logger.debug(f"[API Cache] Could not save GraphQL cache: {e}")
+
+    def _clear_graphql_cache(self) -> None:
+        """Clears the in-memory and on-disk GraphQL template when expired or stale."""
+        self._captured_unsave_template = None
+        self._using_cached_template = False
+        self._cached_consecutive_failures = 0
+        try:
+            if self._graphql_cache_path.exists():
+                self._graphql_cache_path.unlink()
+        except OSError as e:
+            logger.debug(f"[API Cache] Could not remove GraphQL cache: {e}")
+
     def shortcode_to_media_id(self, shortcode: str) -> int:
         """Converts an Instagram Base64 URL shortcode into its 64-bit integer media_id.
 
@@ -676,21 +732,186 @@ class SaveZeroCleanser:
             media_id = media_id * 64 + alphabet.index(char)
         return media_id
 
-    def api_unsave_media(self, media_id: int) -> Dict[str, Any]:
-        """Dispatches an asynchronous in-browser POST request to Instagram's unsave endpoint.
-
-        Executes within the authenticated browser context, inheriting official session
-        cookies (csrftoken, sessionid) and headers (x-ig-app-id) without DOM interaction lags.
+    def capture_live_unsave_template(
+        self, elem, href: str, shortcode: str, media_id: int
+    ) -> bool:
+        """Hooks fetch/XHR, performs one UI unsave, and learns the live GraphQL/API request.
 
         Args:
-            media_id: The 64-bit integer ID of the media to unsave.
+            elem: Grid link WebElement for the post to unsave via UI.
+            href: Post URL.
+            shortcode: Post shortcode.
+            media_id: Numeric 64-bit media ID.
 
         Returns:
-            A dictionary containing HTTP status_code and response payload.
+            True if a reusable request template was captured, False otherwise.
         """
+        logger.info(
+            "[API Capture] Intercepting one UI unsave click to learn Instagram's live endpoint..."
+        )
+        hook_script = """
+        if (!window.__savezero_hooked) {
+            window.__savezero_hooked = true;
+            window.__savezero_capture = [];
+
+            const origFetch = window.fetch;
+            window.fetch = function(input, init) {
+                try {
+                    const url = typeof input === 'string' ? input : (input && input.url) || '';
+                    const method = ((init && init.method) || (input && input.method) || 'GET').toUpperCase();
+                    if (method === 'POST') {
+                        const headers = {};
+                        if (init && init.headers) {
+                            if (init.headers instanceof Headers) {
+                                init.headers.forEach((v, k) => { headers[k] = v; });
+                            } else if (Array.isArray(init.headers)) {
+                                init.headers.forEach(([k, v]) => { headers[k] = v; });
+                            } else {
+                                Object.assign(headers, init.headers);
+                            }
+                        }
+                        let body = '';
+                        if (init && init.body != null) {
+                            if (typeof init.body === 'string') body = init.body;
+                            else if (init.body instanceof URLSearchParams) body = init.body.toString();
+                        }
+                        window.__savezero_capture.push({ type: 'fetch', url, method, headers, body });
+                    }
+                } catch (e) {}
+                return origFetch.apply(this, arguments);
+            };
+
+            const origOpen = XMLHttpRequest.prototype.open;
+            const origSetHeader = XMLHttpRequest.prototype.setRequestHeader;
+            const origSend = XMLHttpRequest.prototype.send;
+
+            XMLHttpRequest.prototype.open = function(method, url) {
+                this.__szMethod = (method || 'GET').toUpperCase();
+                this.__szUrl = url || '';
+                this.__szHeaders = {};
+                return origOpen.apply(this, arguments);
+            };
+            XMLHttpRequest.prototype.setRequestHeader = function(k, v) {
+                if (this.__szHeaders) this.__szHeaders[k] = v;
+                return origSetHeader.apply(this, arguments);
+            };
+            XMLHttpRequest.prototype.send = function(body) {
+                try {
+                    if (this.__szMethod === 'POST') {
+                        let bodyStr = '';
+                        if (typeof body === 'string') bodyStr = body;
+                        else if (body instanceof URLSearchParams) bodyStr = body.toString();
+                        window.__savezero_capture.push({
+                            type: 'xhr',
+                            url: this.__szUrl,
+                            method: this.__szMethod,
+                            headers: this.__szHeaders || {},
+                            body: bodyStr,
+                        });
+                    }
+                } catch (e) {}
+                return origSend.apply(this, arguments);
+            };
+        }
+        window.__savezero_capture = [];
+        """
+        self.driver.execute_script(hook_script)
+
+        try:
+            self.safe_click(elem, description=f"Post thumbnail ({shortcode}) for API capture")
+            success = self.process_post_modal(href)
+        except Exception as e:
+            logger.warning(f"[API Capture] UI modal click failed during capture: {e}")
+            return False
+
+        if success:
+            self.processed_shortcodes.add(shortcode)
+
+        captured: List[Dict[str, Any]] = self.driver.execute_script(
+            "return window.__savezero_capture || [];"
+        )
+        media_str = str(media_id)
+
+        # Rank captured POSTs: exclude read/load queries and prefer save/unsave mutations
+        best_match: Optional[Dict[str, Any]] = None
+        for req in captured:
+            url = req.get("url") or ""
+            body = req.get("body") or ""
+            haystack = f"{url}\n{body}"
+            if media_str not in haystack and shortcode not in haystack:
+                continue
+            low = haystack.lower()
+            if "loadpostquery" in low or "postactionload" in low:
+                continue
+            if "unsave" in low or "save" in low or "mutation" in low:
+                best_match = req
+                break
+            if "graphql" in low and best_match is None:
+                best_match = req
+
+        if not best_match:
+            logger.warning(
+                f"[API Capture] Captured {len(captured)} POST(s), but none matched media_id={media_str}."
+            )
+            return False
+
+        forbidden_headers = {
+            "content-length",
+            "host",
+            "origin",
+            "referer",
+            "cookie",
+            "user-agent",
+            "connection",
+            "accept-encoding",
+        }
+        clean_headers = {
+            k: v
+            for k, v in (best_match.get("headers") or {}).items()
+            if k.lower() not in forbidden_headers and not k.lower().startswith("sec-")
+        }
+
+        tpl_url = (best_match.get("url") or "").replace(media_str, "{MEDIA_ID}").replace(
+            shortcode, "{SHORTCODE}"
+        )
+        tpl_body = (best_match.get("body") or "").replace(media_str, "{MEDIA_ID}").replace(
+            shortcode, "{SHORTCODE}"
+        )
+
+        self._captured_unsave_template = {
+            "url": tpl_url,
+            "headers": clean_headers,
+            "body": tpl_body,
+        }
+        self._using_cached_template = False
+        self._save_graphql_cache()
+        friendly = ""
+        for part in tpl_body.split("&"):
+            if part.startswith("fb_api_req_friendly_name="):
+                friendly = part.split("=", 1)[1]
+                break
+        friendly_info = f", friendly_name={friendly}" if friendly else ""
+        logger.info(
+            f"[API Capture] Successfully learned live unsave request ({best_match.get('type')} -> {tpl_url}{friendly_info}). Resuming fast API mode!"
+        )
+        return True
+
+    def replay_captured_unsave(self, media_id: int, shortcode: str) -> Dict[str, Any]:
+        """Replays the captured live GraphQL/API unsave request for a given post."""
+        tpl = self._captured_unsave_template
+        if not tpl:
+            return {"status_code": 0, "error": "No captured template"}
+
+        media_str = str(media_id)
+        target_url = tpl["url"].replace("{MEDIA_ID}", media_str).replace("{SHORTCODE}", shortcode)
+        body = tpl["body"].replace("{MEDIA_ID}", media_str).replace("{SHORTCODE}", shortcode)
+        headers = dict(tpl["headers"])
+
         script = """
         const callback = arguments[arguments.length - 1];
-        const mediaId = arguments[0];
+        const targetUrl = arguments[0];
+        const bodyStr = arguments[1];
+        const headers = arguments[2] || {};
         const getCookie = (name) => {
             const value = `; ${document.cookie}`;
             const parts = value.split(`; ${name}=`);
@@ -698,15 +919,13 @@ class SaveZeroCleanser:
             return '';
         };
         const csrfToken = getCookie('csrftoken');
-        fetch(`https://www.instagram.com/api/v1/web/save/${mediaId}/unsave/`, {
+        if (csrfToken) {
+            headers['x-csrftoken'] = csrfToken;
+        }
+        fetch(targetUrl, {
             method: 'POST',
-            headers: {
-                'x-csrftoken': csrfToken,
-                'x-ig-app-id': '936619743392459',
-                'x-requested-with': 'XMLHttpRequest',
-                'content-type': 'application/x-www-form-urlencoded',
-                'x-asbd-id': '129477'
-            },
+            headers: headers,
+            body: bodyStr,
             credentials: 'include'
         })
         .then(async (res) => {
@@ -719,13 +938,17 @@ class SaveZeroCleanser:
         })
         .catch((err) => callback({ status_code: 0, error: err.toString() }));
         """
-        return self.driver.execute_async_script(script, str(media_id))
+        return self.driver.execute_async_script(script, target_url, body, headers)
 
-    def run_api_mode(self, target_url: str) -> None:
+    def run_api_mode(self, target_url: str) -> bool:
         """Executes fast in-browser API clearing with self-healing DevTools auto-recovery.
 
         Args:
             target_url: Destination URL of the saved collection.
+
+        Returns:
+            True if API mode finished normally, or False if GraphQL capture failed
+            and execution should fall back to Visual UI Mode.
         """
         idle_scroll_count = 0
         start_time = time.time()
@@ -735,6 +958,7 @@ class SaveZeroCleanser:
 
         max_session_reconnects = 5
         reconnect_attempts = 0
+        fallback_to_ui = False
 
         while reconnect_attempts < max_session_reconnects:
             try:
@@ -760,7 +984,7 @@ class SaveZeroCleanser:
                             logger.info(
                                 "No more saved posts detected. Collection clearing complete!"
                             )
-                            return
+                            return True
 
                         self.smooth_scroll_down()
                         continue
@@ -783,20 +1007,62 @@ class SaveZeroCleanser:
                             self.processed_shortcodes.add(shortcode)
                             continue
 
+                        if not self._captured_unsave_template:
+                            self.attempt_counts.pop(shortcode, None)
+                            if self.capture_live_unsave_template(elem, href, shortcode, media_id):
+                                reconnect_attempts = 0
+                                time.sleep(
+                                    round(
+                                        random.uniform(
+                                            self.config.API_MIN_DELAY, self.config.API_MAX_DELAY
+                                        ),
+                                        2,
+                                    )
+                                )
+                                self.check_batch_pause()
+                                continue
+                            fallback_to_ui = True
+                            return False
+
                         logger.info(
                             f"[{self.cleared_count + 1}] Fast Unsave -> {shortcode} (Media ID: {media_id})"
                         )
-                        resp = self.api_unsave_media(media_id)
+                        resp = self.replay_captured_unsave(media_id, shortcode)
                         status_code = resp.get("status_code", 0)
+                        json_payload = resp.get("json") or {}
 
-                        if status_code == 200:
+                        if status_code == 200 and not (
+                            isinstance(json_payload, dict) and json_payload.get("errors")
+                        ):
                             self.cleared_count += 1
                             self.processed_shortcodes.add(shortcode)
                             self.attempt_counts.pop(shortcode, None)
+                            self._cached_consecutive_failures = 0
                         elif status_code == 400 and "checkpoint_required" in str(resp):
                             raise ActionBlockedException("Instagram checkpoint challenge required.")
                         elif status_code == 429:
                             raise ActionBlockedException("Rate limit 429 received from Instagram.")
+                        elif self._using_cached_template and self._cached_consecutive_failures >= 1:
+                            logger.warning(
+                                f"[API Cache] Cached GraphQL template failed repeatedly (status {status_code}). "
+                                "Clearing cache and re-capturing live request..."
+                            )
+                            self._clear_graphql_cache()
+                            self.attempt_counts.pop(shortcode, None)
+                            if self.capture_live_unsave_template(elem, href, shortcode, media_id):
+                                reconnect_attempts = 0
+                                time.sleep(
+                                    round(
+                                        random.uniform(
+                                            self.config.API_MIN_DELAY, self.config.API_MAX_DELAY
+                                        ),
+                                        2,
+                                    )
+                                )
+                                self.check_batch_pause()
+                                continue
+                            fallback_to_ui = True
+                            return False
                         elif status_code in (400, 404):
                             logger.info(
                                 f"Post {shortcode} was already unsaved or is unavailable. Skipping."
@@ -805,8 +1071,15 @@ class SaveZeroCleanser:
                             self.processed_shortcodes.add(shortcode)
                             self.attempt_counts.pop(shortcode, None)
                         else:
+                            if self._using_cached_template:
+                                self._cached_consecutive_failures += 1
+                            err_detail = ""
+                            if isinstance(json_payload, dict) and json_payload.get("errors"):
+                                err_detail = f" -> {json_payload['errors']}"
+                            elif resp.get("error"):
+                                err_detail = f" -> {resp['error']}"
                             logger.warning(
-                                f"Unsave failed for {shortcode} with status {status_code} "
+                                f"Unsave failed for {shortcode} with status {status_code}{err_detail} "
                                 f"(attempt {attempt}/{self.config.MAX_POST_RETRIES})."
                             )
                             logger.debug(f"API response for {shortcode}: {resp}")
@@ -862,10 +1135,13 @@ class SaveZeroCleanser:
                     logger.exception(f"Unexpected error in API mode: {e}")
                     break
             finally:
-                if reconnect_attempts == 0 or reconnect_attempts >= max_session_reconnects:
+                if not fallback_to_ui and (
+                    reconnect_attempts == 0 or reconnect_attempts >= max_session_reconnects
+                ):
                     elapsed = round(time.time() - start_time, 1)
                     self.print_summary(elapsed)
                     self.cleanup()
+        return True
 
     # -------------------------------------------------------------------------
     # Main Engine Entrypoint & UI Mode Loop
@@ -891,8 +1167,14 @@ class SaveZeroCleanser:
 
         # Route to high-speed API engine if selected
         if self.config.MODE == "api":
-            self.run_api_mode(target_url)
-            return
+            if self.run_api_mode(target_url):
+                return
+            logger.warning(
+                "Could not capture live GraphQL unsave request. "
+                "Automatically falling back to Visual UI Mode..."
+            )
+            self.driver.get(target_url)
+            self.jitter_sleep(3.5, 5.5, context="Reloading collection for UI fallback")
 
         # Fallback: Visual UI Interaction Engine
         idle_scroll_count = 0
