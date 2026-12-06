@@ -13,16 +13,16 @@ SaveZero is currently in early development. Security updates will be provided fo
 
 ### Credentials and Authentication
 
-- **SaveZero never asks for your Instagram password**
-- Authentication is handled through your Chrome browser session
-- Session data is stored locally in `~/.savezero_session` (or custom `CHROME_USER_DATA_DIR`)
-- No credentials are transmitted to third parties
+- SaveZero does not ask for or store your Instagram password; you sign in through Chrome.
+- Chrome stores the authenticated session locally in `~/.savezero_session` (or the configured `CHROME_USER_DATA_DIR`).
+- A captured GraphQL request template is also stored locally in `~/.savezero_graphql_cache.json`. Treat both files as private session data and do not share them.
+- SaveZero sends authenticated requests to Instagram's website endpoints; it does not use a separate third-party authentication service.
 
 ### Local Execution
 
-- SaveZero runs entirely on your local machine
-- All automation happens through your local Chrome instance
-- No data is sent to external servers (except Instagram's official API endpoints)
+- The automation process runs locally through your Chrome instance.
+- Runtime account requests go to Instagram's website endpoints. These are not the public Instagram Graph API.
+- Setup may download Python packages and ChromeDriver from their respective package and driver providers.
 
 ### Instagram Rate Limiting
 
@@ -32,9 +32,9 @@ SaveZero is currently in early development. Security updates will be provided fo
 
 ### Data Privacy
 
-- SaveZero does not collect, store, or transmit any personal data
-- Logs are stored locally in `instagram_cleaner.log`
-- No analytics or telemetry
+- SaveZero does not send analytics or telemetry.
+- Logs are stored locally in `instagram_cleaner.log` and may include account URLs, post URLs/shortcodes, and progress counts. Review logs before sharing them.
+- The Chrome profile and GraphQL request cache persist locally and may contain session-related data.
 
 ## Reporting a Vulnerability
 

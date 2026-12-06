@@ -11,8 +11,8 @@ Architecture:
        Bypasses fragile, obfuscated CSS classes by utilizing relative XPaths, semantic ARIA
        attributes, and self-healing selector priority caching.
     2. Dual Execution Engines:
-       - In-Browser API Mode (Default): Direct asynchronous fetch calls from the active
-         authenticated browser session (~1.5s/post, ~2,000+ posts/hour).
+       - In-Browser API Mode (Default): Replays Instagram's web GraphQL unsave request
+         through the authenticated browser session, with configured delays and cooldowns.
        - Visual UI Mode: Full DOM traversal, modal lifecycle validation, and simulated clicks.
     3. Tiered Milestone Throttling:
        - Micro-breathers: Randomized 30s to 60s pauses every 40 posts.
@@ -31,6 +31,8 @@ Usage:
 """
 
 import argparse
+import base64
+import binascii
 import json
 import logging
 import os
@@ -39,7 +41,7 @@ import sys
 import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 from selenium import webdriver
 from selenium.common.exceptions import (
@@ -47,7 +49,6 @@ from selenium.common.exceptions import (
     NoSuchElementException,
     StaleElementReferenceException,
     TimeoutException,
-    WebDriverException,
 )
 from selenium.webdriver.chrome.options import Options
 from selenium.webdriver.chrome.service import Service
@@ -200,9 +201,9 @@ class SaveZeroCleanser:
         self.failed_count: int = 0
         self._graphql_cache_path: Path = Path.home() / ".savezero_graphql_cache.json"
         self._captured_unsave_template: Optional[Dict[str, Any]] = None
-        self._using_cached_template: bool = False
         self._consecutive_template_failures: int = 0
         self._recaptured_on_failure: bool = False
+        self._api_template_verified: bool = False
         self._load_graphql_cache()
 
     # -------------------------------------------------------------------------
@@ -333,7 +334,7 @@ class SaveZeroCleanser:
         # 2,000-post milestone: 1-hour rest
         if self.cleared_count % 2000 == 0:
             logger.info("=" * 60)
-            logger.info(f"🏆 [MILESTONE: {self.cleared_count} POSTS CLEARED]")
+            logger.info(f"[MILESTONE: {self.cleared_count} POSTS CLEARED]")
             logger.info("Resting for 1 HOUR to completely reset Instagram velocity limits...")
             logger.info("=" * 60)
             self.countdown_sleep(self.config.PAUSE_EVERY_2000_SEC, "1-Hour Milestone Rest")
@@ -342,7 +343,7 @@ class SaveZeroCleanser:
         # 1,000-post milestone: 15-minute rest
         if self.cleared_count % 1000 == 0:
             logger.info("=" * 60)
-            logger.info(f"🎖️ [MILESTONE: {self.cleared_count} POSTS CLEARED]")
+            logger.info(f"[MILESTONE: {self.cleared_count} POSTS CLEARED]")
             logger.info("Resting for 15 MINUTES to safeguard your account against action limits...")
             logger.info("=" * 60)
             self.countdown_sleep(self.config.PAUSE_EVERY_1000_SEC, "15-Minute Milestone Rest")
@@ -449,7 +450,7 @@ class SaveZeroCleanser:
             if close_btn:
                 self.safe_click(close_btn, description="Modal Close Button")
 
-            WebDriverWait(self.driver, 4).until(lambda d: not self.is_modal_present())
+            WebDriverWait(self.driver, 4).until(lambda _: not self.is_modal_present())
             return True
         except Exception as e:
             logger.warning(f"Modal close issue: {e}. Executing fallback history back.")
@@ -457,8 +458,8 @@ class SaveZeroCleanser:
                 if "/p/" in self.driver.current_url:
                     self.driver.back()
                     self.jitter_sleep(1.5, 2.5)
-            except Exception:
-                pass
+            except Exception as fallback_error:
+                logger.debug("History-back modal fallback failed: %s", fallback_error)
             return not self.is_modal_present()
 
     def is_modal_present(self) -> bool:
@@ -510,7 +511,7 @@ class SaveZeroCleanser:
             timeout=2,
         )
         if already_unsaved:
-            logger.info(f"Post {post_url} is already unsaved. Skipping click.")
+            logger.info(f"Post {post_url} is unsaved; no removal click needed.")
             self.skipped_count += 1
             self.close_modal()
             return True
@@ -532,8 +533,8 @@ class SaveZeroCleanser:
             self.driver.execute_script(
                 "if (window.__savezero_hooked) window.__savezero_capture = [];"
             )
-        except Exception:
-            pass
+        except Exception as capture_reset_error:
+            logger.debug("Could not reset API capture before unsave: %s", capture_reset_error)
 
         self.safe_click(remove_button, description="Remove Bookmark Button")
         self.jitter_sleep(
@@ -592,7 +593,7 @@ class SaveZeroCleanser:
             for index, segment in enumerate(path_segments[:-1]):
                 if segment in ("p", "reel"):
                     return path_segments[index + 1]
-        except Exception:
+        except ValueError:
             pass
         return href
 
@@ -616,32 +617,48 @@ class SaveZeroCleanser:
                 continue
         return unprocessed
 
+    def _has_explicit_empty_saved_state(self) -> bool:
+        """Return True only when Instagram visibly reports an empty saved collection."""
+        main_text = self.driver.execute_script(
+            "return document.querySelector('main')?.innerText || '';"
+        )
+        normalized_text = " ".join(str(main_text).lower().split())
+        empty_markers = (
+            "no saved posts",
+            "no posts yet",
+            "you haven't saved any posts",
+            "save posts you like",
+            "posts you save will appear here",
+            "save photos and videos to your collection",
+        )
+        return any(marker in normalized_text for marker in empty_markers)
+
     # -------------------------------------------------------------------------
     # Authentication Gate
     # -------------------------------------------------------------------------
     def is_login_page(self) -> bool:
-        """Determines if the browser is currently resting on an unauthenticated login page.
+        """Check whether login is required or the saved page has not rendered.
 
-        Note: Inspects urlparse path specifically to avoid false-positives from query
-        parameters like '?__coig_login=1' attached after successful redirects.
+        Inspect the URL path rather than query parameters to avoid false-positives from
+        redirects that retain a query such as '?__coig_login=1'.
 
         Returns:
-            True if currently unauthenticated on a login page; False otherwise.
+            True for a login route or an unrendered saved page; False otherwise.
         """
-        try:
-            parsed = urlparse(self.driver.current_url.lower())
-            if "/saved/" in parsed.path:
-                return False
-            if "/accounts/login" in parsed.path or parsed.path == "/login":
-                return True
-            if len(self.driver.find_elements(By.NAME, "username")) > 0:
-                return True
-        except Exception:
-            pass
+        parsed = urlparse(self.driver.current_url.lower())
+        if "/accounts/login" in parsed.path or parsed.path == "/login":
+            return True
+        if self.driver.find_elements(By.NAME, "username"):
+            return True
+        if "/saved/" in parsed.path:
+            has_posts = bool(
+                self.selector_engine.find_all_elements(self.driver, GRID_POST_SELECTORS)
+            )
+            return not has_posts and not self._has_explicit_empty_saved_state()
         return False
 
     def ensure_authenticated(self, target_url: str) -> None:
-        """Verifies active login session, pausing and prompting the user if authentication is needed.
+        """Wait for an authenticated Saved page to render before starting.
 
         Args:
             target_url: Destination URL to navigate to once login is detected.
@@ -651,10 +668,10 @@ class SaveZeroCleanser:
         """
         if self.is_login_page():
             logger.info("=" * 60)
-            logger.warning("[AUTHENTICATION REQUIRED]")
-            logger.warning("Instagram requires authentication.")
+            logger.warning("[AUTHENTICATION OR PAGE LOAD REQUIRED]")
+            logger.warning("Instagram did not render an authenticated saved collection.")
             logger.warning(
-                "Please log into your account and complete 2FA in the opened Chrome window."
+                "Please log into the correct account, complete 2FA, and confirm the All posts grid loads."
             )
             logger.warning("SaveZero will automatically detect your login and continue...")
             logger.info("=" * 60)
@@ -664,7 +681,7 @@ class SaveZeroCleanser:
             while time.time() - start_wait < timeout:
                 time.sleep(2)
                 if not self.is_login_page():
-                    logger.info("Authentication detected! Proceeding to saved collection...")
+                    logger.info("Saved collection rendered. Proceeding...")
                     if "/saved/" not in self.driver.current_url.lower():
                         self.driver.get(target_url)
                     self.jitter_sleep(3.5, 5.5, context="Post-login collection load")
@@ -680,12 +697,20 @@ class SaveZeroCleanser:
             return
         try:
             data = json.loads(self._graphql_cache_path.read_text(encoding="utf-8"))
-            if isinstance(data, dict) and data.get("url") and "body" in data:
+            if (
+                isinstance(data, dict)
+                and isinstance(data.get("url"), str)
+                and "graphql" in data["url"].lower()
+                and isinstance(data.get("headers"), dict)
+                and isinstance(data.get("body"), str)
+            ):
                 self._captured_unsave_template = data
-                self._using_cached_template = True
                 logger.info(
                     f"[API Cache] Loaded cached GraphQL template from '{self._graphql_cache_path}'."
                 )
+            else:
+                logger.warning("[API Cache] Discarding invalid cached request template.")
+                self._clear_graphql_cache()
         except (OSError, json.JSONDecodeError) as e:
             logger.debug(f"[API Cache] Could not load GraphQL cache: {e}")
 
@@ -707,8 +732,8 @@ class SaveZeroCleanser:
     def _clear_graphql_cache(self) -> None:
         """Clears the in-memory and on-disk GraphQL template when expired or stale."""
         self._captured_unsave_template = None
-        self._using_cached_template = False
         self._consecutive_template_failures = 0
+        self._api_template_verified = False
         try:
             if self._graphql_cache_path.exists():
                 self._graphql_cache_path.unlink()
@@ -735,10 +760,7 @@ class SaveZeroCleanser:
             f"\n[SELF-HEALING RECOVERY] Chrome connection dropped."
             f"\nAuto-restarting Chrome and resuming cleanly (attempt {attempt}/{max_attempts})...\n"
         )
-        try:
-            self.cleanup()
-        except Exception:
-            pass
+        self.cleanup()
         time.sleep(4)
         self.init_driver()
         self.driver.get(target_url)
@@ -761,10 +783,51 @@ class SaveZeroCleanser:
         media_id = 0
         for char in shortcode:
             media_id = media_id * 64 + alphabet.index(char)
+        if media_id > (1 << 64) - 1:
+            raise ValueError(f"Shortcode {shortcode!r} exceeds the 64-bit media ID range.")
         return media_id
 
+    @staticmethod
+    def _media_id_from_image_url(image_url: str) -> Optional[int]:
+        """Extract a standalone media ID from an Instagram CDN image cache key."""
+        cache_keys = parse_qs(urlparse(image_url).query).get("ig_cache_key", [])
+        for cache_key in cache_keys:
+            encoded_id = cache_key.split(".", 1)[0].replace(" ", "+")
+            try:
+                decoded_id = base64.b64decode(
+                    encoded_id, altchars=b"-_", validate=True
+                ).decode("ascii")
+            except (binascii.Error, UnicodeDecodeError, ValueError):
+                continue
+            if not decoded_id.isdecimal():
+                continue
+            media_id = int(decoded_id)
+            if 0 < media_id <= (1 << 64) - 1:
+                return media_id
+        return None
+
+    def resolve_media_id(self, elem: WebElement, shortcode: str) -> Optional[int]:
+        """Resolve a post ID from its shortcode, falling back to a safe CDN cache key."""
+        try:
+            return self.shortcode_to_media_id(shortcode)
+        except ValueError:
+            pass
+
+        try:
+            images = elem.find_elements(By.TAG_NAME, "img")
+            for image in images:
+                media_id = self._media_id_from_image_url(image.get_attribute("src") or "")
+                if media_id is not None:
+                    logger.info(
+                        f"Resolved media ID from image cache key for {shortcode}."
+                    )
+                    return media_id
+        except StaleElementReferenceException:
+            return None
+        return None
+
     def capture_live_unsave_template(
-        self, elem, href: str, shortcode: str, media_id: int
+        self, elem: WebElement, href: str, shortcode: str, media_id: int
     ) -> bool:
         """Hooks fetch/XHR, performs one UI unsave, and learns the live GraphQL/API request.
 
@@ -855,30 +918,22 @@ class SaveZeroCleanser:
             logger.warning(f"[API Capture] UI modal click failed during capture: {e}")
             return False
 
-        if success:
-            self.processed_shortcodes.add(shortcode)
+        if not success:
+            logger.warning("[API Capture] UI unsave was not confirmed; refusing to cache a request.")
+            return False
+        self.processed_shortcodes.add(shortcode)
 
         captured: List[Dict[str, Any]] = self.driver.execute_script(
             "return window.__savezero_capture || [];"
         )
         media_str = str(media_id)
 
-        # Rank captured POSTs: exclude read/load queries and prefer save/unsave mutations
+        # Only replay the GraphQL unsave mutation, never unrelated POSTs with matching IDs.
         best_match: Optional[Dict[str, Any]] = None
         for req in captured:
-            url = req.get("url") or ""
-            body = req.get("body") or ""
-            haystack = f"{url}\n{body}"
-            if media_str not in haystack and shortcode not in haystack:
-                continue
-            low = haystack.lower()
-            if "loadpostquery" in low or "postactionload" in low:
-                continue
-            if "unsave" in low or "save" in low or "mutation" in low:
+            if self._is_unsave_graphql_request(req, str(media_id), shortcode):
                 best_match = req
                 break
-            if "graphql" in low and best_match is None:
-                best_match = req
 
         if not best_match:
             logger.warning(
@@ -914,7 +969,7 @@ class SaveZeroCleanser:
             "headers": clean_headers,
             "body": tpl_body,
         }
-        self._using_cached_template = False
+        self._api_template_verified = False
         self._save_graphql_cache()
         friendly = ""
         for part in tpl_body.split("&"):
@@ -926,6 +981,21 @@ class SaveZeroCleanser:
             f"[API Capture] Successfully learned live unsave request ({best_match.get('type')} -> {tpl_url}{friendly_info}). Resuming fast API mode!"
         )
         return True
+
+    @staticmethod
+    def _is_unsave_graphql_request(
+        request: Dict[str, Any], media_id: str, shortcode: str
+    ) -> bool:
+        url = str(request.get("url") or "")
+        body = str(request.get("body") or "")
+        haystack = f"{url}\n{body}".lower()
+        return (
+            "graphql" in url.lower()
+            and (media_id in haystack or shortcode.lower() in haystack)
+            and "unsave" in haystack
+            and "loadpostquery" not in haystack
+            and "postactionload" not in haystack
+        )
 
     def replay_captured_unsave(self, media_id: int, shortcode: str) -> Dict[str, Any]:
         """Replays the captured live GraphQL/API unsave request for a given post."""
@@ -971,6 +1041,64 @@ class SaveZeroCleanser:
         """
         return self.driver.execute_async_script(script, target_url, body, headers)
 
+    def verify_api_unsave_state(self, href: str) -> Tuple[bool, bool]:
+        """Verify removal from the grid, including when the removed post was the last one."""
+        self.driver.refresh()
+        try:
+            WebDriverWait(self.driver, self.config.MODAL_TIMEOUT).until(
+                lambda driver: driver.execute_script(
+                    "return document.readyState === 'complete' "
+                    "&& location.pathname.includes('/saved/') "
+                    "&& document.querySelector('main') !== null;"
+                )
+                and (
+                    bool(self.selector_engine.find_all_elements(driver, GRID_POST_SELECTORS))
+                    or self._has_explicit_empty_saved_state()
+                )
+            )
+        except TimeoutException:
+            logger.warning("[API Capture] Saved collection did not finish loading for verification.")
+            return False, False
+
+        if self.is_login_page():
+            logger.warning("[API Capture] Authentication was lost during API verification.")
+            return False, False
+
+        target_path = urlparse(href).path.rstrip("/") + "/"
+        target_links = self.driver.find_elements(By.XPATH, f"//a[@href='{target_path}']")
+        return True, not target_links
+
+    @staticmethod
+    def _is_successful_graphql_response(response: Dict[str, Any]) -> bool:
+        """Return True only for a successful HTTP response with GraphQL data."""
+        payload = response.get("json")
+        data = payload.get("data") if isinstance(payload, dict) else None
+        return (
+            response.get("status_code") == 200
+            and isinstance(payload, dict)
+            and isinstance(data, dict)
+            and bool(data)
+            and not payload.get("errors")
+        )
+
+    @staticmethod
+    def _is_unavailable_media_response(response: Dict[str, Any]) -> bool:
+        """Return True for GraphQL errors that explicitly report unavailable media."""
+        payload = response.get("json")
+        errors = payload.get("errors") if isinstance(payload, dict) else None
+        if not isinstance(errors, list):
+            return False
+        for error in errors:
+            if not isinstance(error, dict):
+                continue
+            text = " ".join(
+                str(error.get(field, ""))
+                for field in ("description", "description_raw", "summary", "message")
+            ).lower()
+            if error.get("code") == 2031001 or "media is no longer available" in text:
+                return True
+        return False
+
     def run_api_mode(self, target_url: str) -> bool:
         """Executes fast in-browser API clearing with self-healing DevTools auto-recovery.
 
@@ -984,7 +1112,7 @@ class SaveZeroCleanser:
         idle_scroll_count = 0
         start_time = time.time()
         logger.info(
-            "⚡ Fast In-Browser API Mode active: Unsaving at ~1.5s per post (no modal rendering lag)."
+            "Fast In-Browser API Mode active: Unsaving at ~1.5s per post (no modal rendering lag)."
         )
 
         max_session_reconnects = 5
@@ -1013,9 +1141,19 @@ class SaveZeroCleanser:
                             self.jitter_sleep(4.0, 6.0, context="Post-refresh Hydration")
                             continue
                         elif idle_scroll_count >= self.config.MAX_IDLE_SCROLLS:
-                            logger.info(
-                                "No more saved posts detected. Collection clearing complete!"
-                            )
+                            if self._has_explicit_empty_saved_state():
+                                logger.info(
+                                    "Instagram confirms there are no saved posts. "
+                                    "Collection clearing complete!"
+                                )
+                            else:
+                                logger.error(
+                                    "No saved-post links appeared, and Instagram did not "
+                                    "show an empty-collection message. Stopping without "
+                                    "claiming completion. Check that the SaveZero Chrome "
+                                    "profile is logged into the correct account and that "
+                                    "All posts is selected."
+                                )
                             return True
 
                         self.smooth_scroll_down()
@@ -1026,14 +1164,11 @@ class SaveZeroCleanser:
                     for elem, href, shortcode in candidates:
                         attempt = self.attempt_counts.get(shortcode, 0) + 1
                         self.attempt_counts[shortcode] = attempt
-                        try:
-                            media_id = self.shortcode_to_media_id(shortcode)
-                        except Exception:
-                            media_id = None
+                        media_id = self.resolve_media_id(elem, shortcode)
 
-                        if not media_id:
+                        if media_id is None:
                             logger.warning(
-                                f"Could not calculate media ID for {shortcode}. Marking as failed."
+                                f"Could not resolve media ID for {shortcode}. Marking as failed."
                             )
                             self.failed_count += 1
                             self.processed_shortcodes.add(shortcode)
@@ -1063,18 +1198,60 @@ class SaveZeroCleanser:
                         status_code = resp.get("status_code", 0)
                         json_payload = resp.get("json") or {}
 
-                        if status_code == 200 and not (
-                            isinstance(json_payload, dict) and json_payload.get("errors")
-                        ):
+                        if self._is_successful_graphql_response(resp):
+                            first_replay_verified = False
+                            if not self._api_template_verified:
+                                checked, absent_from_grid = self.verify_api_unsave_state(href)
+                                if not checked:
+                                    logger.warning(
+                                        "[API Capture] GraphQL returned HTTP 200, but the unsave "
+                                        "could not be verified in the saved grid. Clearing the template "
+                                        "and continuing in UI mode."
+                                    )
+                                    self._clear_graphql_cache()
+                                    fallback_to_ui = True
+                                    return False
+                                if not absent_from_grid:
+                                    logger.warning(
+                                        "[API Capture] GraphQL replay did not unsave the "
+                                        "post. Clearing cache and recapturing a live request."
+                                    )
+                                    self._clear_graphql_cache()
+                                    self.processed_shortcodes.add(shortcode)
+                                    self.attempt_counts.pop(shortcode, None)
+                                    duration = round(
+                                        random.uniform(
+                                            self.config.API_MIN_DELAY, self.config.API_MAX_DELAY
+                                        ),
+                                        2,
+                                    )
+                                    time.sleep(duration)
+                                    self.check_batch_pause()
+                                    break
+                                self._api_template_verified = True
+                                logger.info(
+                                    "[API Capture] First GraphQL replay verified in the saved grid."
+                                )
+                                first_replay_verified = True
                             self.cleared_count += 1
                             self.processed_shortcodes.add(shortcode)
                             self.attempt_counts.pop(shortcode, None)
                             self._consecutive_template_failures = 0
                             self._recaptured_on_failure = False
+                            if first_replay_verified:
+                                self.check_batch_pause()
+                                break
                         elif status_code == 400 and "checkpoint_required" in str(resp):
                             raise ActionBlockedException("Instagram checkpoint challenge required.")
                         elif status_code == 429:
                             raise ActionBlockedException("Rate limit 429 received from Instagram.")
+                        elif self._is_unavailable_media_response(resp):
+                            logger.info(
+                                f"Post {shortcode} is no longer available; skipping this item."
+                            )
+                            self.skipped_count += 1
+                            self.processed_shortcodes.add(shortcode)
+                            self.attempt_counts.pop(shortcode, None)
                         elif self._consecutive_template_failures >= 1 and not self._recaptured_on_failure:
                             logger.warning(
                                 f"[API Capture] GraphQL template failed repeatedly (status {status_code}). "
@@ -1094,16 +1271,9 @@ class SaveZeroCleanser:
                                     )
                                 )
                                 self.check_batch_pause()
-                                continue
+                                break
                             fallback_to_ui = True
                             return False
-                        elif status_code in (400, 404):
-                            logger.info(
-                                f"Post {shortcode} was already unsaved or is unavailable. Skipping."
-                            )
-                            self.skipped_count += 1
-                            self.processed_shortcodes.add(shortcode)
-                            self.attempt_counts.pop(shortcode, None)
                         else:
                             self._consecutive_template_failures += 1
                             err_detail = ""
@@ -1140,7 +1310,7 @@ class SaveZeroCleanser:
                     f"\n[CRITICAL WARNING] {abe}\nExecution halted to safeguard your account."
                 )
                 break
-            except (WebDriverException, Exception) as e:
+            except Exception as e:
                 if self._is_devtools_disconnect(e):
                     reconnect_attempts += 1
                     self._recover_driver(target_url, reconnect_attempts, max_session_reconnects)
@@ -1184,7 +1354,7 @@ class SaveZeroCleanser:
             if self.run_api_mode(target_url):
                 return
             logger.warning(
-                "Could not capture live GraphQL unsave request. "
+                "API mode could not verify or capture the GraphQL unsave request. "
                 "Automatically falling back to Visual UI Mode..."
             )
             self.driver.get(target_url)
@@ -1216,9 +1386,19 @@ class SaveZeroCleanser:
                             self.jitter_sleep(4.0, 6.0, context="Post-refresh Hydration")
                             continue
                         elif idle_scroll_count >= self.config.MAX_IDLE_SCROLLS:
-                            logger.info(
-                                "Max idle scrolls reached. No additional posts found in grid. Work complete!"
-                            )
+                            if self._has_explicit_empty_saved_state():
+                                logger.info(
+                                    "Instagram confirms there are no saved posts. "
+                                    "Collection clearing complete!"
+                                )
+                            else:
+                                logger.error(
+                                    "No saved-post links appeared, and Instagram did not "
+                                    "show an empty-collection message. Stopping without "
+                                    "claiming completion. Check that the SaveZero Chrome "
+                                    "profile is logged into the correct account and that "
+                                    "All posts is selected."
+                                )
                             return
 
                         self.smooth_scroll_down()
@@ -1278,7 +1458,7 @@ class SaveZeroCleanser:
                     f"\n[CRITICAL WARNING] {abe}\nExecution halted to safeguard your account."
                 )
                 break
-            except (WebDriverException, Exception) as e:
+            except Exception as e:
                 if self._is_devtools_disconnect(e):
                     reconnect_attempts += 1
                     self._recover_driver(target_url, reconnect_attempts, max_session_reconnects)
@@ -1316,8 +1496,8 @@ class SaveZeroCleanser:
             logger.info("Closing browser session...")
             try:
                 self.driver.quit()
-            except Exception:
-                pass
+            except Exception as cleanup_error:
+                logger.warning("Browser session cleanup failed: %s", cleanup_error)
             self.driver = None
 
 
@@ -1381,7 +1561,10 @@ def main() -> None:
 
     # Launch cleanser
     cleanser = SaveZeroCleanser(config=config)
-    cleanser.run()
+    try:
+        cleanser.run()
+    finally:
+        cleanser.cleanup()
 
 
 # -----------------------------------------------------------------------------

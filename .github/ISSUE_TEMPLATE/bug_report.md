@@ -27,7 +27,7 @@ A clear and concise description of what actually happened.
 
 ## Screenshots / Logs
 
-If applicable, add screenshots or log excerpts to help explain your problem.
+If applicable, add screenshots or log excerpts to help explain your problem. Redact private post URLs, session cookies, CSRF tokens, and other account credentials before sharing. Never paste a full authenticated `curl` command.
 
 ```
 Paste relevant log output here

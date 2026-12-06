@@ -8,13 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- Comprehensive README improvements with problem-first approach
+- README setup and authentication guidance updates
 - CHANGELOG.md for tracking version history
 - CONTRIBUTING.md for contributor guidelines
 - SECURITY.md for security policy
 - Issue templates for bug reports and feature requests
 - GitHub Actions CI workflow
-- Demo script guidance document
 
 ### Changed
 - README structure to prioritize user benefits over technical details

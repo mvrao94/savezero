@@ -82,11 +82,8 @@ pip install -e .
 ### Running Tests
 
 ```bash
-# Run tests (when available)
-python -m pytest
-
-# Run with coverage
-python -m pytest --cov=savezero
+# Run the unit test suite
+python -m unittest discover -s tests -p test_savezero.py
 ```
 
 ### Code Style
@@ -101,7 +98,7 @@ python -m pytest --cov=savezero
 
 Before submitting a PR:
 
-1. Test on a small collection first (10-20 saved posts)
+1. Use mocks or a test account for browser/API behavior; do not risk unsaving posts you want to keep.
 2. Verify both API and UI modes work
 3. Check that error handling works correctly
 4. Test the authentication flow
@@ -113,6 +110,7 @@ Before submitting a PR:
 savezero/
 ├── cleaner.py          # Main automation logic
 ├── config.py           # Configuration and selectors
+├── tests/              # Unit tests
 ├── run.bat            # Windows launcher
 ├── run.sh             # Unix launcher
 ├── requirements.txt   # Python dependencies

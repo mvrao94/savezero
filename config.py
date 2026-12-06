@@ -17,6 +17,7 @@ or command-line arguments.
 
 import os
 from dataclasses import dataclass
+from math import isfinite
 from typing import List, Tuple
 
 from dotenv import load_dotenv
@@ -39,8 +40,8 @@ def _get_env_float(key: str, default: float) -> float:
     try:
         val = os.getenv(key)
         return float(val) if val is not None else default
-    except ValueError:
-        return default
+    except ValueError as exc:
+        raise ValueError(f"Environment variable {key} must be a valid float.") from exc
 
 
 def _get_env_int(key: str, default: int) -> int:
@@ -56,8 +57,8 @@ def _get_env_int(key: str, default: int) -> int:
     try:
         val = os.getenv(key)
         return int(val) if val is not None else default
-    except ValueError:
-        return default
+    except ValueError as exc:
+        raise ValueError(f"Environment variable {key} must be a valid integer.") from exc
 
 
 @dataclass
@@ -83,7 +84,6 @@ class ScraperConfig:
         PAUSE_EVERY_2000_SEC: Rest duration (seconds) after clearing 2,000 posts.
         MAX_POST_RETRIES: Maximum retry attempts for stubborn or transiently failed posts.
         MAX_IDLE_SCROLLS: Maximum consecutive empty scrolls before concluding collection is empty.
-        SCROLL_PIXELS: Default pixel distance per scroll increment.
         MODAL_TIMEOUT: Explicit wait timeout (seconds) for dialog appearance.
         ELEMENT_TIMEOUT: Explicit wait timeout (seconds) for individual interactive elements.
     """
@@ -131,7 +131,6 @@ class ScraperConfig:
     # --- Bounds & Timeouts ---
     MAX_POST_RETRIES: int = _get_env_int("MAX_POST_RETRIES", 3)
     MAX_IDLE_SCROLLS: int = _get_env_int("MAX_IDLE_SCROLLS", 5)
-    SCROLL_PIXELS: int = _get_env_int("SCROLL_PIXELS", 900)
     MODAL_TIMEOUT: int = _get_env_int("MODAL_TIMEOUT", 10)
     ELEMENT_TIMEOUT: int = _get_env_int("ELEMENT_TIMEOUT", 6)
 
@@ -153,6 +152,11 @@ class ScraperConfig:
             "PAUSE_EVERY_1000_SEC": self.PAUSE_EVERY_1000_SEC,
             "PAUSE_EVERY_2000_SEC": self.PAUSE_EVERY_2000_SEC,
         }
+        nonfinite_values = [name for name, value in nonnegative_values.items() if not isfinite(value)]
+        if nonfinite_values:
+            raise ValueError(
+                f"Configuration values must be finite: {', '.join(nonfinite_values)}."
+            )
         invalid_nonnegative = [name for name, value in nonnegative_values.items() if value < 0]
         if invalid_nonnegative:
             raise ValueError(
@@ -163,7 +167,6 @@ class ScraperConfig:
             "BATCH_SIZE_BEFORE_PAUSE": self.BATCH_SIZE_BEFORE_PAUSE,
             "MAX_POST_RETRIES": self.MAX_POST_RETRIES,
             "MAX_IDLE_SCROLLS": self.MAX_IDLE_SCROLLS,
-            "SCROLL_PIXELS": self.SCROLL_PIXELS,
             "MODAL_TIMEOUT": self.MODAL_TIMEOUT,
             "ELEMENT_TIMEOUT": self.ELEMENT_TIMEOUT,
         }
@@ -213,7 +216,21 @@ MODAL_DIALOG_SELECTORS: List[Tuple[str, str]] = [
 # When currently SAVED   : aria-label is "Remove", "Saved", or "Unsave"
 # When currently UNSAVED : aria-label toggles to "Save"
 BOOKMARK_REMOVE_SELECTORS: List[Tuple[str, str]] = [
-    # 1. Button containing an element with 'Remove', 'Unsave', or 'Saved' label
+    # Match current and legacy labels on the button, its icon, or its visible text.
+    (
+        By.XPATH,
+        "//div[@role='dialog']//*[self::button or @role='button']["
+        "contains(translate(@aria-label, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz'), 'remove') "
+        "or contains(translate(@aria-label, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz'), 'unsave') "
+        "or contains(translate(@aria-label, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz'), 'saved') "
+        "or .//*[contains(translate(@aria-label, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz'), 'remove') "
+        "or contains(translate(@aria-label, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz'), 'unsave') "
+        "or contains(translate(@aria-label, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz'), 'saved')] "
+        "or contains(translate(normalize-space(.), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz'), 'remove from saved') "
+        "or contains(translate(normalize-space(.), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz'), 'remove from collection') "
+        "or contains(translate(normalize-space(.), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz'), 'unsave')]",
+    ),
+    # Legacy icon labels
     (
         By.XPATH,
         "//div[@role='dialog']//button[descendant::*[@aria-label='Remove' or @aria-label='Unsave' or @aria-label='Saved']]",
@@ -232,6 +249,18 @@ BOOKMARK_REMOVE_SELECTORS: List[Tuple[str, str]] = [
 
 # Verification selector to confirm the post transitioned to unsaved ("Save") state
 BOOKMARK_ALREADY_UNSAVED_SELECTORS: List[Tuple[str, str]] = [
+    (
+        By.XPATH,
+        "//div[@role='dialog']//*[self::button or @role='button']["
+        "translate(normalize-space(@aria-label), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz')='save' "
+        "or contains(translate(@aria-label, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz'), 'save to collection') "
+        "or contains(translate(@aria-label, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz'), 'add to saved') "
+        "or .//*[translate(normalize-space(@aria-label), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz')='save' "
+        "or contains(translate(@aria-label, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz'), 'save to collection') "
+        "or contains(translate(@aria-label, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz'), 'add to saved')] "
+        "or contains(translate(normalize-space(.), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz'), 'save to collection') "
+        "or contains(translate(normalize-space(.), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz'), 'add to saved')]",
+    ),
     (By.XPATH, "//div[@role='dialog']//button[descendant::*[@aria-label='Save']]"),
     (
         By.XPATH,

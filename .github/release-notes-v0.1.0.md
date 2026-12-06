@@ -1,16 +1,16 @@
 ## 🎉 First Public Release
 
-SaveZero is now ready for public use! This release includes all core features for safely bulk-deleting Instagram saved posts.
+SaveZero is now available for public use. This release includes the core features for bulk-clearing Instagram saved posts.
 
 ### ✨ Features
 
-- 🚀 **Fast in-browser API mode** - Clears ~2,000+ posts/hour using direct fetch calls
+- 🚀 **In-browser API mode** - Replays Instagram's web GraphQL unsave request through the authenticated Chrome session; configured delays and cooldowns apply, so throughput varies
 - 🖱️ **Visual UI mode** - Full browser automation with DOM traversal and simulated clicks
-- 🔄 **Self-healing recovery** - Automatically handles browser crashes and connection drops
+- 🔄 **Recovery attempts** - Restarts Chrome after detectable DevTools disconnections during a run
 - ⏱️ **Tiered cooldown system** - Smart pauses at 40/1,000/2,000 post milestones
 - 🎯 **Dynamic selector resolution** - Works around Instagram's obfuscated CSS classes
-- 🔒 **Zero-credential authentication** - Uses your Chrome profile, never asks for passwords
-- 🛡️ **Built-in safety** - Detects action-block signals and halts automatically
+- 🔒 **Browser-based authentication** - Does not ask for your password; the local Chrome profile retains the session
+- 🛡️ **Best-effort action-block detection** - Checks for known signals and halts when detected
 
 ### 💻 Platforms Supported
 
@@ -57,12 +57,12 @@ savezero --username your_instagram_username
 
 Future improvements planned:
 
-- [ ] Comprehensive test suite
+- [ ] Broader UI/API integration tests against supported Instagram flows
 - [ ] Demo GIF/video
 - [ ] PyPI package distribution
 - [ ] Multiple Instagram account support
 - [ ] Progress export/import for long sessions
-- [ ] Collection-specific clearing (beyond "All Posts")
+- [ ] UI for selecting named collections (in addition to direct `--url` overrides)
 
 ### 🐛 Known Issues
 

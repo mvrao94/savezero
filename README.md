@@ -11,18 +11,18 @@
 ## ✨ Features
 
 - ⚡ **Dual Execution Modes**:
-  - **Fast In-Browser API Mode (Default)**: Captures Instagram's live `/api/graphql` unsave mutation from a single UI click on first run, caches the template locally (`~/.savezero_graphql_cache.json`), and replays it via your authenticated browser session (`~1.5s per post`, clearing **~2,000+ posts/hour** without UI rendering lags). Automatically re-captures if Instagram rotates its GraphQL `doc_id` or tokens expire.
-  - **Visual UI Mode**: Traverses the grid, inspects modal states, and simulates organic mouse clicks.
+  - **In-Browser API Mode (Default)**: Captures Instagram's web GraphQL unsave request from a UI action when needed, caches the request template locally (`~/.savezero_graphql_cache.json`), and replays it in the authenticated Chrome session. Configured delays and cooldowns apply; actual throughput varies. It reports completion only when Instagram displays an explicit empty-collection state.
+  - **Visual UI Mode**: Traverses the grid, opens post dialogs, and uses Selenium clicks, with a JavaScript click fallback when a click is intercepted.
 - 🛡️ **Tiered Milestone Cooldowns**:
-  - Micro-breathers (randomized 30s to 60s every 40 posts) to reduce request bursts.
-  - **15-minute rest every 1,000 posts** to cool down hourly activity.
-  - **1-hour rest every 2,000 posts** to reset multi-hour account action limits.
+  - Micro-breaks (randomized 30s to 60s every 40 cleared posts).
+  - **15-minute pause every 1,000 cleared posts**.
+  - **1-hour pause every 2,000 cleared posts**.
 - 🔄 **Self-Healing Session Recovery**:
-  - Automatically handles dropped Chrome DevTools connections, system sleep, or browser crashes by cleanly reattaching and resuming from where it left off.
+  - Attempts to recover from detectable Chrome DevTools disconnections by restarting Chrome during the current run. Progress is kept in memory and is not restored after a process restart.
 - 🎯 **Dynamic Selector Resolution**:
-  - Decoupled from fragile, obfuscated CSS classes (e.g. `._aagw`); relies on relative XPaths, semantic ARIA labels, and mathematical Base64 media-ID decoding.
-- 🔒 **Zero Credentials Stored**:
-  - Never asks for your Instagram password. Authentication is performed directly by you inside a local, dedicated Chrome profile (`~/.savezero_session`).
+  - Decoupled from fragile, obfuscated CSS classes (e.g. `._aagw`); relies on relative XPaths, semantic ARIA labels, and media IDs decoded from shortcodes or standalone Instagram image cache keys.
+- 🔒 **Password Not Requested**:
+  - You authenticate in a dedicated local Chrome profile (`~/.savezero_session`). The profile and cached request template persist locally; keep them private.
 
 ---
 
@@ -45,7 +45,7 @@ cd savezero
 ```bash
 python -m pip install .
 ```
-The launchers can also create a project-local `.venv` and install missing dependencies automatically.
+This installs the package, its dependencies, and the `savezero` command. The launchers can also create a project-local `.venv` and install missing dependencies automatically.
 
 ### 3. Optional Configuration
 Command-line arguments are sufficient for normal package usage; no `.env` file is required:
@@ -89,6 +89,7 @@ The launcher prefers a local `.venv`, creates one when possible, and installs mi
 ```bash
 python cleaner.py --username your_instagram_username
 ```
+For this command, install the declared dependencies first (for example, `python -m pip install -r requirements.txt`). Installing the package with `pip install .` is optional.
 
 **Installed CLI:**
 ```bash
@@ -118,12 +119,12 @@ usage examples:
 options:
   -h, --help            Show this help message and exit
   -u, --username USER   Instagram username to clear saved posts for
-  -m, --mode {api,ui}   Clearing mode: 'api' (fast ~1.5s/post) or 'ui' (visual clicks)
+  -m, --mode {api,ui}   Clearing mode: 'api' (in-browser request replay) or 'ui' (visual clicks)
   --url URL             Direct custom URL for a specific saved collection
 
 If `--mode` is omitted, API mode is selected by default. API mode is the fast mode; use `--mode ui` only when visual browser interaction is needed.
 
-The `run.bat` and `run.sh` launchers automatically create a project environment and install missing dependencies. Direct Python execution requires the project to be installed first.
+The `run.bat` and `run.sh` launchers create or select a Python environment and install missing dependencies.
 ```
 
 ---
@@ -133,34 +134,45 @@ The `run.bat` and `run.sh` launchers automatically create a project environment 
 | Variable | Default | Description |
 | :--- | :--- | :--- |
 | `INSTAGRAM_USERNAME` | *(Optional)* | Default username; `--username` takes precedence |
-| `TARGET_SAVED_URL` | `https://www.instagram.com/{user}/saved/all-posts/` | Custom collection URL override |
+| `TARGET_SAVED_URL` | Username's `/saved/all-posts/` URL | Collection URL; `--url` takes precedence |
 | `CLEANER_MODE` | `api` | Default mode; `--mode` takes precedence |
+| `CHROME_USER_DATA_DIR` | `~/.savezero_session` | Persistent local Chrome profile directory |
+| `CHROME_PROFILE_NAME` | `Default` | Chrome profile directory within the user-data directory |
 | `API_MIN_DELAY` | `1.2` | Minimum seconds between API unsaves |
 | `API_MAX_DELAY` | `2.0` | Maximum seconds between API unsaves |
+| `MIN_ACTION_DELAY` | `3.5` | Minimum seconds between UI actions |
+| `MAX_ACTION_DELAY` | `6.0` | Maximum seconds between UI actions |
+| `MICRO_DELAY_MIN` | `0.8` | Minimum pause around UI actions |
+| `MICRO_DELAY_MAX` | `1.8` | Maximum pause around UI actions |
 | `BATCH_SIZE_BEFORE_PAUSE` | `40` | Posts cleared before taking a quick micro-rest |
 | `BATCH_PAUSE_MIN` | `30.0` | Minimum micro-rest duration (seconds) |
 | `BATCH_PAUSE_MAX` | `60.0` | Maximum micro-rest duration (seconds) |
-| `PAUSE_EVERY_1000_MINUTES` | `15` | Minutes to rest after every 1,000 posts |
-| `PAUSE_EVERY_2000_MINUTES` | `60` | Minutes to rest after every 2,000 posts (1 hour) |
-| `CHROME_USER_DATA_DIR` | `~/.savezero_session` | Dedicated Chrome session directory |
+| `PAUSE_EVERY_1000_MINUTES` | `15` | Minutes to rest after each 1,000 posts cleared in the current run |
+| `PAUSE_EVERY_2000_MINUTES` | `60` | Minutes to rest after each 2,000 posts cleared in the current run |
+| `MAX_POST_RETRIES` | `3` | Maximum retries per post |
+| `MAX_IDLE_SCROLLS` | `5` | Empty scans before stopping |
+| `MODAL_TIMEOUT` | `10` | Seconds to wait for a post dialog |
+| `ELEMENT_TIMEOUT` | `6` | Seconds to wait for a UI element |
+
+Invalid, negative, or non-finite timing settings stop startup with an error instead of silently using a default.
 
 ---
 
 ## 🔐 How Authentication Works
 
-1. On the first run, the script opens a dedicated Google Chrome automation window and pauses at an **Authentication Gate**.
-2. Log into your Instagram account and complete 2FA in that browser window.
-3. The script automatically detects successful authentication, saves session cookies to `~/.savezero_session`, and begins clearing.
-4. **All future runs will automatically reuse this session without prompting for login again.**
+1. On the first run, the script opens a dedicated Google Chrome automation window. Log into your Instagram account and complete 2FA there if prompted.
+2. SaveZero continues when Instagram renders the saved-post grid or an explicit empty-collection message, such as “Save photos and videos to your collection.”
+3. A blank or unrendered Saved page is not treated as an empty collection; the script waits up to five minutes for login or page loading to complete, then stops without claiming completion.
+4. **Future runs reuse the dedicated Chrome profile in `~/.savezero_session`.**
 
 ---
 
 ## 🛡️ Rate-Limiting & Safety Recommendations
 
-- **Private Action Safety**: Unsaving posts is a private action on your own library and does not trigger public spam flags.
-- **Velocity Management**: Instagram enforces hourly action velocity limits. The built-in milestone pauses are pacing measures, not a guarantee that temporary action blocks will be avoided.
-- **Auto-Halt Protection**: API mode halts on a `429` response or an API response containing `"checkpoint_required"`. Both modes also scan for a set of known action-block indicators, but detection is not comprehensive.
-- **Safe Stop (`Ctrl+C`)**: Press `Ctrl+C` at any time to print the execution summary and close the browser cleanly. Your login session (`~/.savezero_session`) and GraphQL cache (`~/.savezero_graphql_cache.json`) are preserved for the next run.
+- **Unsave Actions**: Unsaving changes your saved library, but it is still subject to Instagram's rate limits and account restrictions.
+- **Velocity Management**: Instagram may restrict activity. Built-in delays and milestone pauses do not guarantee that restrictions will be avoided or reset.
+- **Action-Block Detection**: API mode stops on HTTP 429 or an HTTP 400 response containing `"checkpoint_required"`. Both modes scan for known action-block indicators, but detection is not comprehensive.
+- **Safe Stop (`Ctrl+C`)**: During processing, `Ctrl+C` prints a summary and attempts to close Chrome. The local profile persists; an invalid or unverified GraphQL cache may be cleared.
 
 ---
 
@@ -171,4 +183,4 @@ This project is licensed under the [MIT License](LICENSE).
 ---
 
 ## ⚠️ Legal & Trademark Disclaimer
-SaveZero is an independent open-source project and is not affiliated with, sponsored by, or endorsed by Meta Platforms, Inc. or Instagram. "Instagram", "Insta", and "Meta" are registered trademarks of Meta Platforms, Inc. This tool is intended for personal data management and fair-use collection hygiene. Use responsibly in accordance with platform terms.
+SaveZero is an independent open-source project and is not affiliated with, sponsored by, or endorsed by Meta Platforms, Inc. or Instagram. "Instagram", "Insta", and "Meta" are registered trademarks of Meta Platforms, Inc. This tool is intended for personal management of a user's own saved collection. Use responsibly in accordance with platform terms.
