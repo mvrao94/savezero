@@ -96,8 +96,8 @@ class ScraperConfig:
     )
 
     # --- Engine Mode ---
-    # 'api': In-browser asynchronous calls (~1.5s/post, recommended)
-    # 'ui' : Visual modal navigation and clicking (~10s/post)
+    # 'api': In-browser asynchronous calls with configured delays
+    # 'ui' : Visual modal navigation and clicking with configured delays
     MODE: str = os.getenv("CLEANER_MODE", "api").lower()
 
     # --- Browser Profile Isolation ---

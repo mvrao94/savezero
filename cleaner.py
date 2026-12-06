@@ -1528,7 +1528,7 @@ def main() -> None:
         "--mode",
         type=str,
         choices=["api", "ui"],
-        help="Clearing engine mode: 'api' (fast in-browser API ~1.5s/post) or 'ui' (visual modal clicks).",
+        help="Clearing engine mode: 'api' (in-browser request replay) or 'ui' (visual modal clicks).",
     )
     parser.add_argument(
         "--url", type=str, help="Direct custom URL for a specific saved collection."

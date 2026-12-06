@@ -11,7 +11,7 @@
 ## ✨ Features
 
 - ⚡ **Dual Execution Modes**:
-  - **In-Browser API Mode (Default)**: Captures Instagram's web GraphQL unsave request from a UI action when needed, caches the request template locally (`~/.savezero_graphql_cache.json`), and replays it in the authenticated Chrome session. Configured delays and cooldowns apply; actual throughput varies. It reports completion only when Instagram displays an explicit empty-collection state.
+  - **In-Browser API Mode (Default)**: Captures Instagram's web GraphQL unsave request from a UI action when needed, caches the request template locally (`~/.savezero_graphql_cache.json`), and replays it in the authenticated Chrome session. Configured delays and cooldowns apply; actual throughput varies. It reports completion only when Instagram displays a recognized empty-collection state.
   - **Visual UI Mode**: Traverses the grid, opens post dialogs, and uses Selenium clicks, with a JavaScript click fallback when a click is intercepted.
 - 🛡️ **Tiered Milestone Cooldowns**:
   - Micro-breaks (randomized 30s to 60s every 40 cleared posts).
@@ -161,7 +161,7 @@ Invalid, negative, or non-finite timing settings stop startup with an error inst
 ## 🔐 How Authentication Works
 
 1. On the first run, the script opens a dedicated Google Chrome automation window. Log into your Instagram account and complete 2FA there if prompted.
-2. SaveZero continues when Instagram renders the saved-post grid or an explicit empty-collection message, such as “Save photos and videos to your collection.”
+2. SaveZero continues when Instagram renders the saved-post grid or a recognized empty-collection message, such as “Save photos and videos to your collection.”
 3. A blank or unrendered Saved page is not treated as an empty collection; the script waits up to five minutes for login or page loading to complete, then stops without claiming completion.
 4. **Future runs reuse the dedicated Chrome profile in `~/.savezero_session`.**
 
