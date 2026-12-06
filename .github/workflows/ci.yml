@@ -94,7 +94,7 @@ jobs:
           "$RUNNER_TEMP/savezero-venv/bin/savezero" --help
 
       - name: Upload distributions
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: savezero-distributions
           path: dist/*
