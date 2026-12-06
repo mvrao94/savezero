@@ -1,6 +1,7 @@
 # SaveZero 🚀
 
-[![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
+[![Python 3.10-3.14](https://img.shields.io/badge/python-3.10--3.14-blue.svg)](https://www.python.org/downloads/)
+[![CI](https://github.com/mvrao94/savezero/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/mvrao94/savezero/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Selenium](https://img.shields.io/badge/Selenium-4.15+-green.svg)](https://www.selenium.dev/)
 
@@ -30,6 +31,8 @@
 
 - **Python 3.10+** installed.
 - **Google Chrome** installed.
+
+GitHub Actions tests Python 3.10-3.14 on Linux, Windows, and macOS; builds and installs the distributions; and runs lint and security checks. CI tests are browserless and do not sign in to Instagram or change saved posts.
 
 ---
 

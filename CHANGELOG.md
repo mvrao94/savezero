@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - README structure to prioritize user benefits over technical details
 - Repository description for better discoverability
+- CI now tests the supported Python/platform matrix, audits dependencies, and builds and smoke-tests installable distributions
 
 ## [0.1.0] - 2026-09-20
 

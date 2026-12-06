@@ -74,6 +74,7 @@ source .venv/bin/activate
 
 # Install dependencies
 pip install -r requirements.txt
+pip install -r requirements-dev.txt
 
 # Install in development mode
 pip install -e .
@@ -84,6 +85,9 @@ pip install -e .
 ```bash
 # Run the unit test suite
 python -m unittest discover -s tests -p test_savezero.py
+
+# Run the CI lint checks
+python -m ruff check --select E4,E7,E9,F,I cleaner.py config.py tests
 ```
 
 ### Code Style

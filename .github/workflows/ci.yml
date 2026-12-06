@@ -2,104 +2,126 @@ name: CI
 
 on:
   push:
-    branches: [ main ]
+    branches: [main]
   pull_request:
-    branches: [ main ]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  lint-and-test:
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.10"
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+
+      - name: Install lint tools
+        run: python -m pip install -r requirements-dev.txt
+
+      - name: Lint source and tests
+        run: python -m ruff check --select E4,E7,E9,F,I --output-format=github cleaner.py config.py tests
+
+  test:
+    name: Unit tests (${{ matrix.os }}, Python ${{ matrix.python-version }})
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
     strategy:
+      fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
-        python-version: ['3.10', '3.11', '3.12', '3.13']
+        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
 
     steps:
-    - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-    - name: Set up Python ${{ matrix.python-version }}
-      uses: actions/setup-python@v5
-      with:
-        python-version: ${{ matrix.python-version }}
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: requirements.txt
 
-    - name: Cache pip packages
-      uses: actions/cache@v4
-      with:
-        path: ~/.cache/pip
-        key: ${{ runner.os }}-pip-${{ hashFiles('**/requirements.txt') }}
-        restore-keys: |
-          ${{ runner.os }}-pip-
+      - name: Install runtime dependencies
+        run: python -m pip install -r requirements.txt
 
-    - name: Install dependencies
-      run: |
-        python -m pip install --upgrade pip
-        pip install -r requirements.txt
-        pip install flake8 black isort mypy
+      - name: Check dependency consistency
+        run: python -m pip check
 
-    - name: Lint with flake8
-      run: |
-        # Stop the build if there are Python syntax errors or undefined names
-        flake8 . --count --select=E9,F63,F7,F82 --show-source --statistics
-        # Exit-zero treats all errors as warnings
-        flake8 . --count --exit-zero --max-complexity=10 --max-line-length=100 --statistics
+      - name: Compile with syntax warnings treated as errors
+        run: python -W error::SyntaxWarning -m compileall -q cleaner.py config.py tests
 
-    - name: Check code formatting with black
-      run: |
-        black --check --line-length 100 --target-version py310 .
-      continue-on-error: true
+      - name: Run unit tests
+        run: python -m unittest discover -s tests -v
 
-    - name: Check import sorting with isort
-      run: |
-        isort --check-only --profile black .
-      continue-on-error: true
-
-    - name: Type check with mypy
-      run: |
-        mypy cleaner.py config.py --ignore-missing-imports
-      continue-on-error: true
-
-    - name: Test import and basic validation
-      run: |
-        python -c "import cleaner; import config; print('Imports successful')"
-
-    - name: Run unit tests
-      run: |
-        python -m unittest discover -s tests -v
-
-    - name: Validate package installation
-      run: |
-        pip install -e .
-        savezero --help
-
-  security-check:
+  build:
+    name: Build and install distributions
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-    - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-    - name: Set up Python
-      uses: actions/setup-python@v5
-      with:
-        python-version: '3.11'
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.10"
 
-    - name: Install dependencies
-      run: |
-        python -m pip install --upgrade pip
-        pip install safety bandit
+      - name: Install build tools
+        run: python -m pip install -r requirements-dev.txt
 
-    - name: Security check with safety
-      run: |
-        safety check -r requirements.txt --json
-      continue-on-error: true
+      - name: Build wheel and source distribution
+        run: python -m build --sdist --wheel
 
-    - name: Security check with bandit
-      run: |
-        bandit -r . -f json -o bandit-report.json
-      continue-on-error: true
+      - name: Install wheel in a clean environment and smoke-test CLI
+        run: |
+          python -m venv "$RUNNER_TEMP/savezero-venv"
+          "$RUNNER_TEMP/savezero-venv/bin/python" -m pip install dist/*.whl
+          "$RUNNER_TEMP/savezero-venv/bin/python" -m pip check
+          cd "$RUNNER_TEMP"
+          "$RUNNER_TEMP/savezero-venv/bin/savezero" --help
 
-    - name: Upload security reports
-      uses: actions/upload-artifact@v4
-      if: always()
-      with:
-        name: security-reports
-        path: |
-          bandit-report.json
+      - name: Upload distributions
+        uses: actions/upload-artifact@v4
+        with:
+          name: savezero-distributions
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 14
+
+  security:
+    name: Dependency and static security checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+
+      - name: Install audited dependencies
+        run: python -m pip install -r requirements.txt -r requirements-dev.txt
+
+      - name: Audit runtime and CI dependencies
+        run: python -m pip_audit -r requirements.txt -r requirements-dev.txt
+
+      - name: Scan application code
+        run: python -m bandit -r cleaner.py config.py -ll
