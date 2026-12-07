@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>SaveZero</title>
+    <link rel="stylesheet" href="popup.css">
+    <script src="popup.js" defer></script>
+  </head>
+  <body>
+    <main class="app">
+      <header class="header">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 32 32" role="presentation" aria-hidden="true" focusable="false">
+            <path d="M9 5.5h14a2 2 0 0 1 2 2v19l-9-5.3-9 5.3v-19a2 2 0 0 1 2-2Z"/>
+            <path class="brand-spark" d="M23.5 3.5v5m-2.5-2.5h5"/>
+          </svg>
+        </div>
+        <div class="brand-copy">
+          <h1>SaveZero</h1>
+          <p class="eyebrow">SAVED-POST CLEANUP</p>
+        </div>
+        <span class="version"><span aria-hidden="true"></span> BETA</span>
+        <button class="theme-trigger" id="theme-trigger" type="button"
+              aria-label="Appearance settings. Current theme: System"
+              aria-expanded="false" aria-controls="theme-options"
+              title="Appearance: System">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <circle cx="12" cy="12" r="4"/>
+            <path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/>
+          </svg>
+        </button>
+      </header>
+
+      <fieldset class="theme-options" id="theme-options" hidden>
+        <legend>Appearance</legend>
+        <label class="theme-option">
+          <input type="radio" name="theme" value="system" checked>
+          <span>System</span>
+        </label>
+        <label class="theme-option">
+          <input type="radio" name="theme" value="light">
+          <span>Light</span>
+        </label>
+        <label class="theme-option">
+          <input type="radio" name="theme" value="dark">
+          <span>Dark</span>
+        </label>
+      </fieldset>
+
+      <section class="intro" aria-labelledby="intro-title">
+        <p class="intro-kicker"><span aria-hidden="true">✦</span> YOUR SAVES, YOUR CALL</p>
+        <h2 id="intro-title">Make room for<br><span>what matters.</span></h2>
+        <p class="intro-copy">A careful little cleanup, one post at a time.</p>
+        <div class="sparkle sparkle-one" aria-hidden="true">✦</div>
+        <div class="sparkle sparkle-two" aria-hidden="true">·</div>
+      </section>
+
+      <section class="collection-card" aria-labelledby="collection-title">
+        <div class="collection-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" role="presentation" aria-hidden="true" focusable="false">
+            <rect x="4" y="5" width="13" height="15" rx="2"/>
+            <path d="M8 9h5m-5 3h7m-7 3h5"/>
+            <path class="collection-accent" d="M17 8h2a2 2 0 0 1 2 2v9h-4"/>
+          </svg>
+        </div>
+        <div class="collection-details">
+          <h2 id="collection-title">Current collection</h2>
+          <p id="page-label">Checking this tab…</p>
+        </div>
+      </section>
+
+      <p id="connection-message" class="connection-message" role="status" aria-live="polite">
+        Open a saved-post collection on Instagram to get started.
+      </p>
+
+      <section id="run-card" class="run-card" aria-labelledby="run-title" hidden>
+        <div class="run-heading">
+          <h2 id="run-title">Cleanup status</h2>
+          <span id="status-chip" class="status-chip">Ready</span>
+        </div>
+        <div id="activity-bar" class="activity-bar" role="progressbar"
+             aria-label="Cleanup activity" aria-valuetext="Waiting">
+          <span></span>
+        </div>
+        <p id="run-message" class="run-message" aria-live="polite"></p>
+        <div class="run-counts">
+          <p><strong id="removed-count">0</strong><span>unsaved</span></p>
+          <p><strong id="skipped-count">0</strong><span>already unsaved</span></p>
+        </div>
+      </section>
+
+      <p class="privacy-note">
+        Works in this tab only. SaveZero never asks for your password.
+      </p>
+
+      <label class="confirmation">
+        <input id="confirm-action" type="checkbox">
+        <span>I understand this will unsave posts from the open collection.</span>
+      </label>
+
+      <div class="actions">
+        <button id="start-button" class="button button-primary" type="button" disabled>
+          Start cleanup
+        </button>
+        <div class="secondary-actions">
+          <button id="pause-button" class="button button-secondary" type="button" hidden>
+            Pause
+          </button>
+          <button id="resume-button" class="button button-secondary" type="button" hidden>
+            Resume
+          </button>
+          <button id="stop-button" class="button button-danger" type="button" hidden>
+            Stop
+          </button>
+        </div>
+      </div>
+
+      <p id="error-message" class="error-message" role="alert" hidden></p>
+      <footer>Independent project · Not affiliated with Instagram or Meta</footer>
+    </main>
+  </body>
+</html>

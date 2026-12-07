@@ -100,6 +100,10 @@ savezero --username your_instagram_username
 savezero --url "https://www.instagram.com/your_username/saved/all-posts/"
 ```
 
+### Experimental Chrome extension
+
+SaveZero also includes an experimental, UI-driven Chrome extension. It works only on the Instagram saved collection open in the active tab and confirms each unsave in the visible page. It does not use Instagram's private GraphQL requests. See [the extension setup and limitations](extension/README.md).
+
 ---
 
 ## 🛠️ CLI Options

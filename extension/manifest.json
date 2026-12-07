@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "name": "SaveZero",
+  "version": "0.1.0",
+  "description": "Carefully clean up Instagram saved posts from the page you are viewing.",
+  "permissions": ["activeTab", "scripting", "storage"],
+  "action": {
+    "default_title": "SaveZero",
+    "default_popup": "popup.html"
+  }
+}
