@@ -4,7 +4,8 @@ Thank you for your interest in contributing to SaveZero! This document provides 
 
 ## Code of Conduct
 
-By participating in this project, you agree to maintain a respectful and inclusive environment for all contributors.
+By participating in this project, you agree to follow our [Code of Conduct](CODE_OF_CONDUCT.md)
+and maintain a respectful and inclusive environment for all contributors.
 
 ## How Can I Contribute?
 
