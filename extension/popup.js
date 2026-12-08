@@ -46,11 +46,13 @@ function getSignedInProfilePath() {
   const reservedPaths = new Set([
     "about",
     "accounts",
+    "blog",
     "direct",
     "explore",
     "legal",
     "p",
     "reels",
+    "saved",
     "stories",
     "tv"
   ]);
@@ -356,8 +358,8 @@ async function openSavedInNewTab() {
           console.log("Found", links.length, "links in navigation");
           
           const reservedPaths = new Set([
-            "about", "accounts", "direct", "explore", "legal",
-            "p", "reels", "stories", "tv"
+            "about", "accounts", "blog", "direct", "explore", "legal",
+            "p", "reels", "saved", "stories", "tv"
           ]);
           const candidates = links.flatMap((link) => {
             if (!isVisible(link)) return [];
@@ -396,23 +398,86 @@ async function openSavedInNewTab() {
     // Get profile path - try multiple strategies
     console.log("Getting profile path...");
     
-    // Strategy 1: Check if we're already on the profile page
-    const [urlCheck] = await chrome.scripting.executeScript({
+    // Strategy 1: Check meta tags and page data
+    const [metaCheck] = await chrome.scripting.executeScript({
       target: { tabId: profileTabId },
       func: () => {
-        const path = window.location.pathname;
-        const parts = path.split('/').filter(p => p);
-        if (parts.length === 1 && !['about', 'accounts', 'direct', 'explore', 'p', 'reels', 'stories', 'tv'].includes(parts[0])) {
-          return '/' + parts[0] + '/';
+        // Try multiple methods to find the username
+        
+        // Method 1: Check all script tags for JSON data
+        const scripts = document.querySelectorAll('script[type="application/ld+json"], script:not([src])');
+        for (const script of scripts) {
+          try {
+            const text = script.textContent;
+            if (text.includes('username')) {
+              const usernameMatch = text.match(/"username"\s*:\s*"([^"]+)"/);
+              if (usernameMatch && usernameMatch[1]) {
+                const username = usernameMatch[1];
+                if (!['about', 'accounts', 'blog', 'direct', 'explore', 'p', 'reels', 'saved', 'stories', 'tv'].includes(username.toLowerCase())) {
+                  return '/' + username + '/';
+                }
+              }
+            }
+          } catch (e) {}
         }
+        
+        // Method 2: Check meta tags
+        const ogUrl = document.querySelector('meta[property="og:url"]');
+        if (ogUrl) {
+          const match = ogUrl.content.match(/instagram\.com\/([^/?]+)/);
+          if (match && match[1] && !['about', 'accounts', 'blog', 'direct', 'explore', 'p', 'reels', 'saved', 'stories', 'tv'].includes(match[1].toLowerCase())) {
+            return '/' + match[1] + '/';
+          }
+        }
+        
+        // Method 3: Try window._sharedData or similar
+        if (window._sharedData?.config?.viewer?.username) {
+          return '/' + window._sharedData.config.viewer.username + '/';
+        }
+        
+        // Method 4: Look for profile link with specific text or image
+        const links = document.querySelectorAll('a[href^="/"]');
+        for (const link of links) {
+          const href = link.getAttribute('href');
+          const match = href?.match(/^\/([^/?]+)\/?$/);
+          if (match && match[1]) {
+            const path = match[1];
+            if (!['about', 'accounts', 'blog', 'direct', 'explore', 'p', 'reels', 'saved', 'stories', 'tv'].includes(path.toLowerCase())) {
+              // Check if this link looks like a profile link (has an image or specific aria-label)
+              const ariaLabel = link.getAttribute('aria-label')?.toLowerCase() || '';
+              const hasImage = link.querySelector('img');
+              if (ariaLabel.includes('profile') || (hasImage && link.closest('nav, [role="navigation"]'))) {
+                return '/' + path + '/';
+              }
+            }
+          }
+        }
+        
         return null;
       }
     });
-    console.log("Direct URL check result:", urlCheck);
+    console.log("Meta check result:", metaCheck);
     
-    let profilePath = urlCheck?.result || null;
+    let profilePath = metaCheck?.result || null;
     
-    // Strategy 2: If that didn't work, try to find it in the DOM
+    // Strategy 2: Check if we're already on the profile page
+    if (!profilePath) {
+      const [urlCheck] = await chrome.scripting.executeScript({
+        target: { tabId: profileTabId },
+        func: () => {
+          const path = window.location.pathname;
+          const parts = path.split('/').filter(p => p);
+          if (parts.length === 1 && !['about', 'accounts', 'blog', 'direct', 'explore', 'p', 'reels', 'saved', 'stories', 'tv'].includes(parts[0])) {
+            return '/' + parts[0] + '/';
+          }
+          return null;
+        }
+      });
+      console.log("Direct URL check result:", urlCheck);
+      profilePath = urlCheck?.result || null;
+    }
+    
+    // Strategy 3: If that didn't work, try to find it in the DOM
     if (!profilePath) {
       console.log("Trying DOM-based profile detection...");
       const [domCheck] = await chrome.scripting.executeScript({
@@ -425,7 +490,7 @@ async function openSavedInNewTab() {
               try {
                 const url = new URL(link.href, window.location.href);
                 const match = url.pathname.match(/^\/([^/]+)\/?$/);
-                if (match && !['about', 'accounts', 'direct', 'explore', 'p', 'reels', 'stories', 'tv'].includes(match[1].toLowerCase())) {
+                if (match && !['about', 'accounts', 'blog', 'direct', 'explore', 'p', 'reels', 'saved', 'stories', 'tv'].includes(match[1].toLowerCase())) {
                   return '/' + match[1] + '/';
                 }
               } catch (e) {}
@@ -438,18 +503,19 @@ async function openSavedInNewTab() {
       console.log("DOM check result:", profilePath);
     }
     
-    if (!profilePath) {
-      console.log("Falling back to 'saved' approach...");
-      // Try the most common pattern: just navigate to /saved/all-posts/
-      profilePath = '/saved/all-posts/';
-      console.log("Using fallback path:", profilePath);
-    }
-    
     // Navigate to saved posts
     console.log("Navigating to saved posts...");
-    await chrome.tabs.update(savedTab.id, {
-      url: `${INSTAGRAM_ORIGIN}${profilePath}saved/all-posts/`
-    });
+    let savedUrl;
+    if (!profilePath) {
+      console.log("No profile path found, using direct fallback...");
+      // Direct fallback - just go to /saved/all-posts/
+      savedUrl = `${INSTAGRAM_ORIGIN}/saved/all-posts/`;
+    } else {
+      console.log("Using profile path:", profilePath);
+      savedUrl = `${INSTAGRAM_ORIGIN}${profilePath}saved/all-posts/`;
+    }
+    console.log("Final saved URL:", savedUrl);
+    await chrome.tabs.update(savedTab.id, { url: savedUrl });
     
     await waitForTabLoad(savedTab.id);
     await waitForSavedPage(savedTab.id);
