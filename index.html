@@ -10,6 +10,9 @@
     <meta property="og:type" content="website">
     <meta property="og:url" content="https://mvrao94.github.io/savezero/">
     <title>SaveZero - Bulk-unsave Instagram Saved Posts</title>
+    <link rel="icon" type="image/png" sizes="32x32" href="extension/icons/icon32.png">
+    <link rel="icon" type="image/png" sizes="128x128" href="extension/icons/icon128.png">
+    <link rel="apple-touch-icon" href="extension/icons/icon128.png">
     <style>
         * {
             margin: 0;
@@ -58,12 +61,21 @@
         }
 
         .logo {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.6rem;
             font-size: 1.5rem;
             font-weight: 700;
             background: linear-gradient(135deg, var(--primary), var(--secondary));
             -webkit-background-clip: text;
             -webkit-text-fill-color: transparent;
             background-clip: text;
+        }
+
+        .logo img {
+            width: 28px;
+            height: 28px;
+            border-radius: 6px;
         }
 
         .nav-links {
@@ -394,7 +406,10 @@
     <!-- Header -->
     <header>
         <nav>
-            <div class="logo">SaveZero</div>
+            <div class="logo">
+                <img src="extension/icons/icon32.png" alt="SaveZero icon">
+                <span>SaveZero</span>
+            </div>
             <div class="nav-links">
                 <a href="#features">Features</a>
                 <a href="#demo">Demo</a>
