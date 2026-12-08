@@ -17,10 +17,21 @@ This is a manual installation; the extension is not currently listed in the Chro
 2. Enable **Developer mode**.
 3. Choose **Load unpacked** and select this `extension` directory.
 
-## First use
+## Quick start
 
-1. Sign in to Instagram normally. From any page, choose **Open Saved in a new tab** in SaveZero. Chrome asks for Instagram site access; if granted, SaveZero reads the signed-in profile link from Instagram's visible navigation and opens that account's **All posts** Saved route in a separate tab. The current tab is not navigated.
-2. In the new Saved tab, review the currently loaded-post count, check the confirmation box, and choose **Start cleanup**.
+1. Sign in to Instagram normally. From any Instagram page, open SaveZero and choose **Open Saved in a new tab**. Chrome asks for Instagram site access; if granted, SaveZero reads the signed-in profile link from Instagram's visible navigation and opens that account's **All posts** Saved route in a separate tab. The current tab is not navigated.
+
+   ![SaveZero ready to open Instagram Saved in a separate tab](https://raw.githubusercontent.com/mvrao94/savezero/main/docs/screenshots/extension-open-saved.png)
+
+2. In the new Saved tab, wait for posts to load. Review the visible-post count, check the confirmation box, and choose **Start cleanup**. The count is only for posts currently loaded; it may not represent the full collection.
+
+   ![SaveZero confirmation before starting cleanup](https://raw.githubusercontent.com/mvrao94/savezero/main/docs/screenshots/extension-confirm-cleanup.png)
+
+3. Reopen SaveZero to monitor the run. Use **Pause**, **Resume**, or **Stop** as needed. If the status says **Review needed**, check the post's bookmark manually before retrying; Instagram may have applied the action before SaveZero could verify it.
+
+   ![Example Review needed state with sample counts](https://raw.githubusercontent.com/mvrao94/savezero/main/docs/screenshots/extension-review-needed.png)
+
+These screenshots show sample UI states and counts; they do not show a live Instagram account.
 
 The optional Instagram site permission is requested only when you choose **Open Saved in a new tab**. Chrome remembers the grant until you revoke it in the extension's site-access settings. It enables SaveZero to read the visible profile link and open its All posts Saved route. Opening the Saved page does not start cleanup; cleanup still requires you to reopen SaveZero, review the page, and explicitly confirm **Start cleanup**.
 

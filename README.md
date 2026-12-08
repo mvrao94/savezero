@@ -106,7 +106,7 @@ savezero --url "https://www.instagram.com/your_username/saved/all-posts/"
 
 ### Experimental Chrome extension
 
-SaveZero also includes an experimental, UI-driven Chrome extension that can be opened from any tab. On demand, it requests Instagram site access to open a separate Saved tab; cleanup only runs there after explicit confirmation and confirms each unsave in the visible page. It does not use Instagram's private GraphQL requests. [Download the latest extension ZIP](https://github.com/mvrao94/savezero/releases/latest/download/savezero-chrome-extension.zip), extract it, and load the extracted folder from `chrome://extensions` with Developer mode enabled. See [the extension setup and limitations](extension/README.md).
+SaveZero also includes an experimental, UI-driven Chrome extension that can be opened from any tab. On demand, it requests Instagram site access to open a separate Saved tab; cleanup only runs there after explicit confirmation and confirms each unsave in the visible page. It does not use Instagram's private GraphQL requests. [Download the latest extension ZIP](https://github.com/mvrao94/savezero/releases/latest/download/savezero-chrome-extension.zip), extract it, and load the extracted folder from `chrome://extensions` with Developer mode enabled. See the [extension setup, screenshots, and limitations](extension/README.md).
 
 ---
 
