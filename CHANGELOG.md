@@ -7,18 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-08
+
 ### Added
-- README setup and authentication guidance updates
-- CHANGELOG.md for tracking version history
-- CONTRIBUTING.md for contributor guidelines
-- SECURITY.md for security policy
-- Issue templates for bug reports and feature requests
-- GitHub Actions CI workflow
+- Live `/api/graphql` capture, caching (`~/.savezero_graphql_cache.json`), and replay for API mode
+- Experimental Chrome extension (`extension/`) with Standard, Fast (~1,800/hr), and Aggressive (~2,400/hr) speed modes, desktop notifications, and multi-strategy Open Saved detection
+- Unit tests (`tests/test_savezero.py`) and GitHub Actions CI workflow
+- GitHub Pages landing page (`index.html`), `CHANGELOG.md`, `CONTRIBUTING.md`, `SECURITY.md`, and issue templates
 
 ### Changed
-- README structure to prioritize user benefits over technical details
-- Repository description for better discoverability
-- CI now tests the supported Python/platform matrix, audits dependencies, and builds and smoke-tests installable distributions
+- Replaced retired REST unsave endpoints with `PolarisAPIUnsavePostMutation` GraphQL replay and self-healing token re-capture
+- Updated Python requirement to `>=3.10` across docs, packaging, and CI
+- Fixed `finally:` cleanup bug after DevTools reconnects and deduplicated driver recovery helpers
+- Hardened empty-collection handling and updated README/extension documentation
 
 ## [0.1.0] - 2026-09-20
 
@@ -54,5 +55,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Cross-platform launcher scripts (run.bat, run.sh)
 - Basic documentation
 
-[Unreleased]: https://github.com/mvrao94/savezero/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/mvrao94/savezero/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/mvrao94/savezero/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/mvrao94/savezero/releases/tag/v0.1.0

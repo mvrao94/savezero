@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "SaveZero",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Carefully clean up Instagram saved posts using visible page controls.",
   "icons": {
     "16": "icons/icon16.png",
