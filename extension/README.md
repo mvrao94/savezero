@@ -2,13 +2,25 @@
 
 This Manifest V3 extension is an independent, UI-driven companion to the SaveZero Python CLI. It operates only through visible Instagram controls; it does not use Instagram's private GraphQL requests or request your password.
 
-## Load unpacked
+## Install from the GitHub release
+
+1. [Download the latest SaveZero extension ZIP](https://github.com/mvrao94/savezero/releases/latest/download/savezero-chrome-extension.zip).
+2. Extract the ZIP to a folder and keep it there.
+3. Open `chrome://extensions` in Chrome.
+4. Enable **Developer mode**, choose **Load unpacked**, and select the extracted folder containing `manifest.json`.
+
+This is a manual installation; the extension is not currently listed in the Chrome Web Store.
+
+## Install from source
 
 1. Open `chrome://extensions` in Chrome.
 2. Enable **Developer mode**.
 3. Choose **Load unpacked** and select this `extension` directory.
-4. Sign in to Instagram normally. From any page, choose **Open Saved in a new tab** in SaveZero. Chrome asks for Instagram site access; if granted, SaveZero reads the signed-in profile link from Instagram's visible navigation and opens that account's **All posts** Saved route in a separate tab. The current tab is not navigated.
-5. In the new Saved tab, review the currently loaded-post count, check the confirmation box, and choose **Start cleanup**.
+
+## First use
+
+1. Sign in to Instagram normally. From any page, choose **Open Saved in a new tab** in SaveZero. Chrome asks for Instagram site access; if granted, SaveZero reads the signed-in profile link from Instagram's visible navigation and opens that account's **All posts** Saved route in a separate tab. The current tab is not navigated.
+2. In the new Saved tab, review the currently loaded-post count, check the confirmation box, and choose **Start cleanup**.
 
 The optional Instagram site permission is requested only when you choose **Open Saved in a new tab**. Chrome remembers the grant until you revoke it in the extension's site-access settings. It enables SaveZero to read the visible profile link and open its All posts Saved route. Opening the Saved page does not start cleanup; cleanup still requires you to reopen SaveZero, review the page, and explicitly confirm **Start cleanup**.
 
