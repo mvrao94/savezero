@@ -38,15 +38,22 @@
     const result = await chrome.storage.local.get(SPEED_KEY);
     const speed = result[SPEED_KEY] || "standard";
     
-    if (speed === "fast") {
-      // Fast mode: closer to 1,200/hour
-      MIN_ACTION_DELAY_MS = 2500;
-      MAX_ACTION_DELAY_MS = 4000;
-      BATCH_SIZE = 50;
-      BATCH_PAUSE_MIN_MS = 20000;
-      BATCH_PAUSE_MAX_MS = 40000;
+    if (speed === "aggressive") {
+      // Aggressive mode: ~2,400/hour (highest risk)
+      MIN_ACTION_DELAY_MS = 1000;
+      MAX_ACTION_DELAY_MS = 1800;
+      BATCH_SIZE = 80;
+      BATCH_PAUSE_MIN_MS = 10000;
+      BATCH_PAUSE_MAX_MS = 20000;
+    } else if (speed === "fast") {
+      // Fast mode: ~1,800/hour (moderate risk)
+      MIN_ACTION_DELAY_MS = 1500;
+      MAX_ACTION_DELAY_MS = 2500;
+      BATCH_SIZE = 60;
+      BATCH_PAUSE_MIN_MS = 15000;
+      BATCH_PAUSE_MAX_MS = 30000;
     } else {
-      // Standard mode: ~760/hour (matches Python UI mode)
+      // Standard mode: ~760/hour (safest)
       MIN_ACTION_DELAY_MS = 3500;
       MAX_ACTION_DELAY_MS = 6000;
       BATCH_SIZE = 40;

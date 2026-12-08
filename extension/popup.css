@@ -553,6 +553,10 @@ h1 {
   margin-bottom: 0;
 }
 
+.settings-card[aria-label="Speed settings"] {
+  overflow: visible;
+}
+
 .settings-row {
   display: flex;
   align-items: center;
@@ -788,15 +792,17 @@ input:focus-visible {
 
 /* Speed options */
 .speed-options {
+  position: relative;
   display: grid;
-  min-width: 150px;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  min-width: 220px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 3px;
   margin: 0;
   padding: 4px;
   border: 0;
   border-radius: 10px;
   background: var(--surface-soft);
+  overflow: visible;
 }
 
 .speed-option {
@@ -833,6 +839,49 @@ input:focus-visible {
   background: var(--surface);
   box-shadow: 0 1px 3px rgba(13, 11, 24, 0.12);
   color: var(--ink);
+}
+
+/* Aggressive speed option styling */
+.speed-option-aggressive {
+  color: #dc3545;
+}
+
+.speed-option-aggressive input:checked + span {
+  background: #dc3545;
+  color: white;
+}
+
+.speed-option-aggressive:hover::before {
+  position: absolute;
+  bottom: calc(100% + 4px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: 0;
+  height: 0;
+  border-top: 6px solid #dc3545;
+  border-right: 6px solid transparent;
+  border-left: 6px solid transparent;
+  content: "";
+  z-index: 1001;
+  pointer-events: none;
+}
+
+.speed-option-aggressive:hover::after {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: #dc3545;
+  box-shadow: 0 4px 12px rgba(220, 53, 69, 0.4);
+  color: white;
+  content: "⚠️ Risk of rate limits!";
+  font-size: 10px;
+  font-weight: 600;
+  white-space: nowrap;
+  z-index: 1001;
+  pointer-events: none;
 }
 
 /* Toggle switch */

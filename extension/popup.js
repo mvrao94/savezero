@@ -117,8 +117,10 @@ function applySpeed(speed) {
   // Update the description text
   const speedDescElement = document.querySelector('.settings-card[aria-label="Speed settings"] .settings-copy p');
   if (speedDescElement) {
-    if (speed === "fast") {
-      speedDescElement.textContent = "Faster - about 1,200/hour";
+    if (speed === "aggressive") {
+      speedDescElement.textContent = "⚠️ Risky - about 2,400/hour";
+    } else if (speed === "fast") {
+      speedDescElement.textContent = "Faster - about 1,800/hour";
     } else {
       speedDescElement.textContent = "Safest - about 760/hour";
     }
@@ -128,7 +130,8 @@ function applySpeed(speed) {
 async function loadSpeed() {
   const result = await chrome.storage.local.get(SPEED_STORAGE_KEY);
   const savedSpeed = result[SPEED_STORAGE_KEY];
-  applySpeed(savedSpeed === "fast" ? "fast" : "standard");
+  const speed = ["fast", "aggressive"].includes(savedSpeed) ? savedSpeed : "standard";
+  applySpeed(speed);
 }
 
 async function loadNotifyPreference() {
