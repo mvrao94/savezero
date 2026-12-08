@@ -30,32 +30,15 @@ const INSTAGRAM_ORIGIN = "https://www.instagram.com";
 const INSTAGRAM_PERMISSION = `${INSTAGRAM_ORIGIN}/*`;
 
 function getSignedInProfilePath() {
-  console.log("getSignedInProfilePath called");
   const isVisible = (element) => element.getClientRects().length > 0;
   const getName = (element) =>
     (element.getAttribute("aria-label") || element.getAttribute("title") || element.textContent || "")
       .trim();
   const navigations = Array.from(document.querySelectorAll('nav, [role="navigation"]'));
-  console.log("Found", navigations.length, "navigation elements");
   
   const links = navigations.flatMap((navigation) =>
     Array.from(navigation.querySelectorAll('a[href], [role="link"]'))
   );
-  console.log("Found", links.length, "links in navigation");
-  
-  const reservedPaths = new Set([
-    "about",
-    "accounts",
-    "blog",
-    "direct",
-    "explore",
-    "legal",
-    "p",
-    "reels",
-    "saved",
-    "stories",
-    "tv"
-  ]);
   
   const candidates = links.flatMap((link) => {
     if (!isVisible(link)) {
@@ -69,7 +52,7 @@ function getSignedInProfilePath() {
     const destination = new URL(href, location.href);
     const match = destination.origin === location.origin &&
       destination.pathname.match(/^\/([^/]+)\/?$/);
-    if (!match || reservedPaths.has(match[1].toLowerCase())) {
+    if (!match) {
       return [];
     }
 
@@ -80,11 +63,9 @@ function getSignedInProfilePath() {
     }];
   });
   
-  console.log("Candidates:", candidates);
   const profileLink = candidates.find(({ name }) => name === "profile" || name === "your profile") ||
     candidates.find(({ hasImage }) => hasImage);
 
-  console.log("Profile link found:", profileLink?.path || null);
   return profileLink?.path || null;
 }
 
@@ -260,25 +241,16 @@ async function connectToPage() {
 }
 
 async function openSavedInNewTab() {
-  console.log("openSavedInNewTab called");
   navigationButton.disabled = true;
   showError("");
-  console.log("Updating connection message");
   connectionMessage.textContent = "Opening Instagram Saved tab...";
-  console.log("Attempting to open tab...");
 
   try {
-    console.log("Checking permissions...");
-    // First, check if we already have Instagram access
     const hasPermission = await chrome.permissions.contains({
       origins: [INSTAGRAM_PERMISSION]
     });
-    console.log("Has permission:", hasPermission);
     
     if (!hasPermission) {
-      console.log("Requesting permission...");
-      // Request permission with timeout
-      let permissionGranted = false;
       const permissionTimeout = 5000;
       const permissionPromise = chrome.permissions.request({
         origins: [INSTAGRAM_PERMISSION]
@@ -288,28 +260,16 @@ async function openSavedInNewTab() {
         setTimeout(() => resolve(false), permissionTimeout);
       });
       
-      permissionGranted = await Promise.race([permissionPromise, timeoutPromise]);
-      console.log("Permission granted:", permissionGranted);
-      
-      if (!permissionGranted) {
-        // Try to proceed anyway - maybe permission was already granted
-        console.log("Permission request timed out, proceeding anyway");
-      }
+      await Promise.race([permissionPromise, timeoutPromise]);
     }
 
-    // Try to reuse existing Instagram tab if possible
-    console.log("Querying existing tabs...");
     const existingTabs = await chrome.tabs.query({ url: "*://www.instagram.com/*" });
-    console.log("Existing tabs:", existingTabs.length);
     let savedTab;
     let profileTabId = activeTab.id;
 
     if (existingTabs.length > 0) {
-      // Find a tab that's already at Instagram
       profileTabId = existingTabs[0].id;
-      console.log("Reusing tab:", profileTabId);
       
-      // Check if it's already on a saved page
       const [isSavedResult] = await chrome.scripting.executeScript({
         target: { tabId: profileTabId },
         func: isSavedCollectionLocation
@@ -318,14 +278,12 @@ async function openSavedInNewTab() {
       if (isSavedResult?.result) {
         savedTab = existingTabs[0];
       } else {
-        // Navigate to profile first to get the path
         await chrome.tabs.update(profileTabId, { url: INSTAGRAM_ORIGIN });
         await waitForTabLoad(profileTabId);
       }
     }
 
     if (!savedTab) {
-      // Create new tab if needed
       savedTab = await chrome.tabs.create({
         url: INSTAGRAM_ORIGIN,
         windowId: activeTab.windowId,
@@ -338,73 +296,11 @@ async function openSavedInNewTab() {
       await waitForTabLoad(profileTabId);
     }
 
-    // Inject getSignedInProfilePath into the Instagram tab
-    console.log("Injecting profile path function...");
-    const injectionResult = await chrome.scripting.executeScript({
+    // Try to detect username from page
+    const [usernameCheck] = await chrome.scripting.executeScript({
       target: { tabId: profileTabId },
       func: () => {
-        window.__getSavedZeroProfilePath = function() {
-          console.log("getSignedInProfilePath called in Instagram tab");
-          const isVisible = (element) => element.getClientRects().length > 0;
-          const getName = (element) =>
-            (element.getAttribute("aria-label") || element.getAttribute("title") || element.textContent || "")
-              .trim();
-          const navigations = Array.from(document.querySelectorAll('nav, [role="navigation"]'));
-          console.log("Found", navigations.length, "navigation elements");
-          
-          const links = navigations.flatMap((navigation) =>
-            Array.from(navigation.querySelectorAll('a[href], [role="link"]'))
-          );
-          console.log("Found", links.length, "links in navigation");
-          
-          const reservedPaths = new Set([
-            "about", "accounts", "blog", "direct", "explore", "legal",
-            "p", "reels", "saved", "stories", "tv"
-          ]);
-          const candidates = links.flatMap((link) => {
-            if (!isVisible(link)) return [];
-            const href = link.getAttribute("href");
-            if (!href) return [];
-            const destination = new URL(href, location.href);
-            const match = destination.origin === location.origin &&
-              destination.pathname.match(/^\/([^/]+)\/?$/);
-            if (!match || reservedPaths.has(match[1].toLowerCase())) return [];
-            return [{
-              path: `/${match[1]}/`,
-              name: getName(link).toLocaleLowerCase(),
-              hasImage: Boolean(link.querySelector("img"))
-            }];
-          });
-          
-          console.log("Candidates:", candidates);
-          return candidates.find(({ name }) => name === "profile" || name === "your profile") ||
-            candidates.find(({ hasImage }) => hasImage)?.path || null;
-        };
-        return window.__getSavedZeroProfilePath ? "injected" : "failed";
-      }
-    });
-    console.log("Injection result:", injectionResult);
-    
-    // Test the injection immediately
-    const [testResult] = await chrome.scripting.executeScript({
-      target: { tabId: profileTabId },
-      func: () => {
-        console.log("Testing injected function...");
-        return window.__getSavedZeroProfilePath?.();
-      }
-    });
-    console.log("Test of injected function:", testResult);
-    
-    // Get profile path - try multiple strategies
-    console.log("Getting profile path...");
-    
-    // Strategy 1: Check meta tags and page data
-    const [metaCheck] = await chrome.scripting.executeScript({
-      target: { tabId: profileTabId },
-      func: () => {
-        // Try multiple methods to find the username
-        
-        // Method 1: Check all script tags for JSON data
+        // Check script tags for username in JSON data
         const scripts = document.querySelectorAll('script[type="application/ld+json"], script:not([src])');
         for (const script of scripts) {
           try {
@@ -412,111 +308,45 @@ async function openSavedInNewTab() {
             if (text.includes('username')) {
               const usernameMatch = text.match(/"username"\s*:\s*"([^"]+)"/);
               if (usernameMatch && usernameMatch[1]) {
-                const username = usernameMatch[1];
-                if (!['about', 'accounts', 'blog', 'direct', 'explore', 'p', 'reels', 'saved', 'stories', 'tv'].includes(username.toLowerCase())) {
-                  return '/' + username + '/';
-                }
+                return '/' + usernameMatch[1] + '/';
               }
             }
           } catch (e) {}
         }
         
-        // Method 2: Check meta tags
+        // Check meta tags
         const ogUrl = document.querySelector('meta[property="og:url"]');
         if (ogUrl) {
           const match = ogUrl.content.match(/instagram\.com\/([^/?]+)/);
-          if (match && match[1] && !['about', 'accounts', 'blog', 'direct', 'explore', 'p', 'reels', 'saved', 'stories', 'tv'].includes(match[1].toLowerCase())) {
+          if (match && match[1]) {
             return '/' + match[1] + '/';
           }
         }
         
-        // Method 3: Try window._sharedData or similar
+        // Check window._sharedData
         if (window._sharedData?.config?.viewer?.username) {
           return '/' + window._sharedData.config.viewer.username + '/';
         }
         
-        // Method 4: Look for profile link with specific text or image
-        const links = document.querySelectorAll('a[href^="/"]');
-        for (const link of links) {
-          const href = link.getAttribute('href');
-          const match = href?.match(/^\/([^/?]+)\/?$/);
-          if (match && match[1]) {
-            const path = match[1];
-            if (!['about', 'accounts', 'blog', 'direct', 'explore', 'p', 'reels', 'saved', 'stories', 'tv'].includes(path.toLowerCase())) {
-              // Check if this link looks like a profile link (has an image or specific aria-label)
-              const ariaLabel = link.getAttribute('aria-label')?.toLowerCase() || '';
-              const hasImage = link.querySelector('img');
-              if (ariaLabel.includes('profile') || (hasImage && link.closest('nav, [role="navigation"]'))) {
-                return '/' + path + '/';
-              }
-            }
-          }
+        // Check current URL
+        const path = window.location.pathname;
+        const parts = path.split('/').filter(p => p);
+        if (parts.length === 1) {
+          return '/' + parts[0] + '/';
         }
         
         return null;
       }
     });
-    console.log("Meta check result:", metaCheck);
     
-    let profilePath = metaCheck?.result || null;
-    
-    // Strategy 2: Check if we're already on the profile page
-    if (!profilePath) {
-      const [urlCheck] = await chrome.scripting.executeScript({
-        target: { tabId: profileTabId },
-        func: () => {
-          const path = window.location.pathname;
-          const parts = path.split('/').filter(p => p);
-          if (parts.length === 1 && !['about', 'accounts', 'blog', 'direct', 'explore', 'p', 'reels', 'saved', 'stories', 'tv'].includes(parts[0])) {
-            return '/' + parts[0] + '/';
-          }
-          return null;
-        }
-      });
-      console.log("Direct URL check result:", urlCheck);
-      profilePath = urlCheck?.result || null;
-    }
-    
-    // Strategy 3: If that didn't work, try to find it in the DOM
-    if (!profilePath) {
-      console.log("Trying DOM-based profile detection...");
-      const [domCheck] = await chrome.scripting.executeScript({
-        target: { tabId: profileTabId },
-        func: () => {
-          const navs = document.querySelectorAll('nav, [role="navigation"]');
-          for (const nav of navs) {
-            const links = nav.querySelectorAll('a[href]');
-            for (const link of links) {
-              try {
-                const url = new URL(link.href, window.location.href);
-                const match = url.pathname.match(/^\/([^/]+)\/?$/);
-                if (match && !['about', 'accounts', 'blog', 'direct', 'explore', 'p', 'reels', 'saved', 'stories', 'tv'].includes(match[1].toLowerCase())) {
-                  return '/' + match[1] + '/';
-                }
-              } catch (e) {}
-            }
-          }
-          return null;
-        }
-      });
-      profilePath = domCheck?.result || null;
-      console.log("DOM check result:", profilePath);
-    }
+    let profilePath = usernameCheck?.result || null;
     
     // Navigate to saved posts
-    console.log("Navigating to saved posts...");
-    let savedUrl;
-    if (!profilePath) {
-      console.log("No profile path found, using direct fallback...");
-      // Direct fallback - just go to /saved/all-posts/
-      savedUrl = `${INSTAGRAM_ORIGIN}/saved/all-posts/`;
-    } else {
-      console.log("Using profile path:", profilePath);
-      savedUrl = `${INSTAGRAM_ORIGIN}${profilePath}saved/all-posts/`;
-    }
-    console.log("Final saved URL:", savedUrl);
+    const savedUrl = profilePath 
+      ? `${INSTAGRAM_ORIGIN}${profilePath}saved/all-posts/`
+      : `${INSTAGRAM_ORIGIN}/saved/all-posts/`;
+      
     await chrome.tabs.update(savedTab.id, { url: savedUrl });
-    
     await waitForTabLoad(savedTab.id);
     await waitForSavedPage(savedTab.id);
     await chrome.scripting.executeScript({
@@ -525,74 +355,9 @@ async function openSavedInNewTab() {
     });
     await chrome.tabs.update(savedTab.id, { active: true });
   } catch (error) {
-    console.error("Error in openSavedInNewTab:", error);
     navigationButton.disabled = false;
     showError(error.message || "SaveZero could not open Instagram Saved.");
   }
-}
-
-// Retry version with exponential backoff
-async function waitForSignedInProfilePathWithRetry(tabId) {
-  let lastProfilePath = null;
-  const maxRetries = 8;
-  const baseDelay = 250;
-
-  for (let attempt = 0; attempt < maxRetries; attempt++) {
-    try {
-      console.log(`Profile path attempt ${attempt + 1}/${maxRetries}...`);
-      const [profileResult] = await chrome.scripting.executeScript({
-        target: { tabId },
-        func: () => window.__getSavedZeroProfilePath?.()
-      });
-      console.log("Profile result:", profileResult);
-      
-      if (profileResult?.result) {
-        console.log("Found profile path:", profileResult.result);
-        // Check if path is different from last time (to avoid stale cached data)
-        if (profileResult.result !== lastProfilePath) {
-          lastProfilePath = profileResult.result;
-          // Verify the path looks valid (not empty, not just /)
-          if (profileResult.result && profileResult.result.length > 1) {
-            console.log("Returning profile path:", profileResult.result);
-            return profileResult.result;
-          }
-        } else {
-          console.log("Same path as before, continuing...");
-        }
-      } else {
-        console.log("No profile path found this attempt");
-      }
-    } catch (error) {
-      // Log but continue retrying
-      console.warn(`Profile path attempt ${attempt + 1} failed:`, error);
-    }
-
-    // Exponential backoff: 250ms, 500ms, 1000ms, etc.
-    const delay = baseDelay * Math.pow(2, attempt);
-    console.log(`Waiting ${delay}ms before next attempt...`);
-    await new Promise((resolve) => setTimeout(resolve, delay));
-  }
-
-  throw new Error(
-    "Could not find your Instagram profile link. Sign in to Instagram, wait for the page to finish loading, and try again."
-  );
-}
-
-async function waitForSignedInProfilePath(tabId) {
-  const deadline = Date.now() + 15000;
-  while (Date.now() < deadline) {
-    const [profileResult] = await chrome.scripting.executeScript({
-      target: { tabId },
-      func: getSignedInProfilePath
-    });
-    if (profileResult?.result) {
-      return profileResult.result;
-    }
-    await new Promise((resolve) => setTimeout(resolve, 250));
-  }
-  throw new Error(
-    "Could not find your Instagram profile link. Sign in to Instagram, wait for the page to finish loading, and try again."
-  );
 }
 
 async function waitForTabLoad(tabId) {
