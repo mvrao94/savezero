@@ -21,29 +21,23 @@ This is a manual installation; the extension is not currently listed in the Chro
 
 1. Sign in to Instagram normally. From any Instagram page, open SaveZero and choose **Open Saved in a new tab**. Chrome asks for Instagram site access; if granted, SaveZero reads the signed-in profile link from Instagram's visible navigation and opens that account's **All posts** Saved route in a separate tab. The current tab is not navigated.
 
-   ![SaveZero ready to open Instagram Saved in a separate tab](https://raw.githubusercontent.com/mvrao94/savezero/main/docs/screenshots/extension-open-saved.png)
+   ![SaveZero ready to open Instagram Saved in a separate tab, in dark mode](https://raw.githubusercontent.com/mvrao94/savezero/main/docs/screenshots/extension-open-saved-dark.png)
 
 2. In the new Saved tab, wait for posts to load. Review the visible-post count, check the confirmation box, and choose **Start cleanup**. The count is only for posts currently loaded; it may not represent the full collection.
 
-   ![SaveZero confirmation before starting cleanup](https://raw.githubusercontent.com/mvrao94/savezero/main/docs/screenshots/extension-confirm-cleanup.png)
+   ![SaveZero confirmation before starting cleanup, in dark mode](https://raw.githubusercontent.com/mvrao94/savezero/main/docs/screenshots/extension-confirm-cleanup-dark.png)
 
 3. Reopen SaveZero to monitor the run. Use **Pause**, **Resume**, or **Stop** as needed. If the status says **Review needed**, check the post's bookmark manually before retrying; Instagram may have applied the action before SaveZero could verify it.
 
-   ![Example Review needed state with sample counts](https://raw.githubusercontent.com/mvrao94/savezero/main/docs/screenshots/extension-review-needed.png)
+   ![Example Review needed state with sample counts, in dark mode](https://raw.githubusercontent.com/mvrao94/savezero/main/docs/screenshots/extension-review-needed-dark.png)
 
 These screenshots show sample UI states and counts; they do not show a live Instagram account.
-To use the dark appearance, open **Settings**, choose **Appearance**, then select **Dark**.
 
-<details>
-<summary>View the same screens in dark mode</summary>
+## Appearance settings
 
-![SaveZero ready to open Instagram Saved in dark mode](https://raw.githubusercontent.com/mvrao94/savezero/main/docs/screenshots/extension-open-saved-dark.png)
+Open **Settings** using the gear button in the popup. **System** follows your device's appearance; **Light** and **Dark** set the popup theme explicitly. The choice saves automatically on this device and does not affect cleanup behavior. SaveZero also respects your reduced-motion preference.
 
-![SaveZero confirmation before starting cleanup in dark mode](https://raw.githubusercontent.com/mvrao94/savezero/main/docs/screenshots/extension-confirm-cleanup-dark.png)
-
-![Example Review needed state in dark mode](https://raw.githubusercontent.com/mvrao94/savezero/main/docs/screenshots/extension-review-needed-dark.png)
-
-</details>
+![SaveZero Appearance settings with Dark selected](https://raw.githubusercontent.com/mvrao94/savezero/main/docs/screenshots/extension-settings-dark.png)
 
 The optional Instagram site permission is requested only when you choose **Open Saved in a new tab**. Chrome remembers the grant until you revoke it in the extension's site-access settings. It enables SaveZero to read the visible profile link and open its All posts Saved route. Opening the Saved page does not start cleanup; cleanup still requires you to reopen SaveZero, review the page, and explicitly confirm **Start cleanup**.
 
