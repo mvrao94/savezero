@@ -1,4 +1,8 @@
-# SaveZero 🚀
+<p align="center">
+  <img src="extension/icons/icon128.png" alt="SaveZero logo" width="112">
+</p>
+
+<h1 align="center">SaveZero</h1>
 
 [![Python 3.10-3.14](https://img.shields.io/badge/python-3.10--3.14-blue.svg)](https://www.python.org/downloads/)
 [![CI](https://github.com/mvrao94/savezero/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/mvrao94/savezero/actions/workflows/ci.yml)
