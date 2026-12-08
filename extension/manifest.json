@@ -9,7 +9,7 @@
     "48": "icons/icon48.png",
     "128": "icons/icon128.png"
   },
-  "permissions": ["activeTab", "scripting", "storage"],
+  "permissions": ["activeTab", "scripting", "storage", "notifications"],
   "optional_host_permissions": ["https://www.instagram.com/*"],
   "action": {
     "default_title": "SaveZero - bulk clean up the open Instagram Saved collection",

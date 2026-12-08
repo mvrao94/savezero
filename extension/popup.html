@@ -140,6 +140,39 @@
             </fieldset>
           </div>
         </section>
+
+        <section class="settings-card" aria-label="Speed settings">
+          <div class="settings-row">
+            <div class="settings-copy">
+              <h2>Speed</h2>
+              <p>Safest - about 760/hour</p>
+            </div>
+            <fieldset class="speed-options" id="speed-options">
+              <legend class="visually-hidden">Speed</legend>
+              <label class="speed-option">
+                <input type="radio" name="speed" value="standard" checked>
+                <span>Standard</span>
+              </label>
+              <label class="speed-option">
+                <input type="radio" name="speed" value="fast">
+                <span>Fast</span>
+              </label>
+            </fieldset>
+          </div>
+        </section>
+
+        <section class="settings-card" aria-label="Notification settings">
+          <div class="settings-row">
+            <div class="settings-copy">
+              <h2>Notify me when it's done</h2>
+              <p>A desktop notification when a run finishes or pauses</p>
+            </div>
+            <label class="toggle-switch">
+              <input type="checkbox" id="notify-on-complete" checked>
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
+        </section>
       </section>
 
       <p id="error-message" class="error-message" role="alert" hidden></p>

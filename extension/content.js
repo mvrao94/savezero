@@ -5,6 +5,7 @@
   window.__savezeroContentLoaded = true;
 
   const STATE_KEY = "savezero.extensionState";
+  const SPEED_KEY = "savezero.speed";
   const EMPTY_MARKERS = [
     "no saved posts",
     "you haven't saved any posts",
@@ -18,11 +19,13 @@
     "challenge_required",
     "checkpoint_required"
   ];
-  const MIN_ACTION_DELAY_MS = 3500;
-  const MAX_ACTION_DELAY_MS = 6000;
-  const BATCH_SIZE = 40;
-  const BATCH_PAUSE_MIN_MS = 30000;
-  const BATCH_PAUSE_MAX_MS = 60000;
+  
+  // Speed settings
+  let MIN_ACTION_DELAY_MS = 3500;
+  let MAX_ACTION_DELAY_MS = 6000;
+  let BATCH_SIZE = 40;
+  let BATCH_PAUSE_MIN_MS = 30000;
+  let BATCH_PAUSE_MAX_MS = 60000;
   const PAUSE_EVERY_1000_MS = 15 * 60 * 1000;
   const PAUSE_EVERY_2000_MS = 60 * 60 * 1000;
 
@@ -30,6 +33,27 @@
   let runActive = false;
   let pauseRequested = false;
   let stopRequested = false;
+
+  async function loadSpeedSettings() {
+    const result = await chrome.storage.local.get(SPEED_KEY);
+    const speed = result[SPEED_KEY] || "standard";
+    
+    if (speed === "fast") {
+      // Fast mode: closer to 1,200/hour
+      MIN_ACTION_DELAY_MS = 2500;
+      MAX_ACTION_DELAY_MS = 4000;
+      BATCH_SIZE = 50;
+      BATCH_PAUSE_MIN_MS = 20000;
+      BATCH_PAUSE_MAX_MS = 40000;
+    } else {
+      // Standard mode: ~760/hour (matches Python UI mode)
+      MIN_ACTION_DELAY_MS = 3500;
+      MAX_ACTION_DELAY_MS = 6000;
+      BATCH_SIZE = 40;
+      BATCH_PAUSE_MIN_MS = 30000;
+      BATCH_PAUSE_MAX_MS = 60000;
+    }
+  }
 
   class StopRequested extends Error {}
   class NeedsAttention extends Error {}
@@ -415,6 +439,7 @@
       if (!visiblePostCount()) {
         throw new Error("No saved posts are currently visible. Wait for the collection to load.");
       }
+      await loadSpeedSettings();
       runActive = true;
       pauseRequested = false;
       stopRequested = false;

@@ -18,6 +18,8 @@ const settingsView = document.querySelector("#settings-view");
 const settingsTrigger = document.querySelector("#settings-trigger");
 const settingsBackButton = document.querySelector("#settings-back-button");
 const themeOptions = document.querySelectorAll('input[name="theme"]');
+const speedOptions = document.querySelectorAll('input[name="speed"]');
+const notifyOnComplete = document.querySelector("#notify-on-complete");
 
 let activeTab;
 let currentState;
@@ -26,6 +28,8 @@ let isSavedPage = false;
 let visiblePostCount = 0;
 let runInAnotherTab = false;
 const THEME_STORAGE_KEY = "savezero.theme";
+const SPEED_STORAGE_KEY = "savezero.speed";
+const NOTIFY_STORAGE_KEY = "savezero.notify";
 const INSTAGRAM_ORIGIN = "https://www.instagram.com";
 const INSTAGRAM_PERMISSION = `${INSTAGRAM_ORIGIN}/*`;
 
@@ -103,6 +107,24 @@ async function loadTheme() {
   const result = await chrome.storage.local.get(THEME_STORAGE_KEY);
   const savedTheme = result[THEME_STORAGE_KEY];
   applyTheme(["light", "dark"].includes(savedTheme) ? savedTheme : "system");
+}
+
+function applySpeed(speed) {
+  speedOptions.forEach((option) => {
+    option.checked = option.value === speed;
+  });
+}
+
+async function loadSpeed() {
+  const result = await chrome.storage.local.get(SPEED_STORAGE_KEY);
+  const savedSpeed = result[SPEED_STORAGE_KEY];
+  applySpeed(savedSpeed === "fast" ? "fast" : "standard");
+}
+
+async function loadNotifyPreference() {
+  const result = await chrome.storage.local.get(NOTIFY_STORAGE_KEY);
+  const savedNotify = result[NOTIFY_STORAGE_KEY];
+  notifyOnComplete.checked = savedNotify !== false; // Default to true
 }
 
 function openSettings() {
@@ -429,6 +451,7 @@ async function sendCommand(type) {
 confirmAction.addEventListener("change", render);
 settingsTrigger.addEventListener("click", openSettings);
 settingsBackButton.addEventListener("click", closeSettings);
+
 themeOptions.forEach((option) => option.addEventListener("change", () => {
   const theme = option.value;
   applyTheme(theme);
@@ -436,6 +459,22 @@ themeOptions.forEach((option) => option.addEventListener("change", () => {
     showError(`Could not save your theme preference: ${error.message}`);
   });
 }));
+
+speedOptions.forEach((option) => option.addEventListener("change", () => {
+  const speed = option.value;
+  applySpeed(speed);
+  void chrome.storage.local.set({ [SPEED_STORAGE_KEY]: speed }).catch((error) => {
+    showError(`Could not save your speed preference: ${error.message}`);
+  });
+}));
+
+notifyOnComplete.addEventListener("change", () => {
+  const notify = notifyOnComplete.checked;
+  void chrome.storage.local.set({ [NOTIFY_STORAGE_KEY]: notify }).catch((error) => {
+    showError(`Could not save your notification preference: ${error.message}`);
+  });
+});
+
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && !settingsView.hidden) {
     event.preventDefault();
@@ -461,6 +500,27 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
   if (areaName === "local" && changes["savezero.extensionState"]) {
     currentState = changes["savezero.extensionState"].newValue || null;
     render();
+    
+    // Check if run completed or needs attention - send notification
+    const newState = changes["savezero.extensionState"].newValue;
+    if (newState && (newState.status === "completed" || newState.status === "stopped" || newState.status === "needs_attention")) {
+      void chrome.storage.local.get(NOTIFY_STORAGE_KEY).then((result) => {
+        const shouldNotify = result[NOTIFY_STORAGE_KEY] !== false;
+        if (shouldNotify) {
+          chrome.notifications.create({
+            type: "basic",
+            iconUrl: "icons/icon128.png",
+            title: "SaveZero",
+            message: newState.status === "completed" 
+              ? `Cleanup complete! ${newState.removedCount} posts unsaved.`
+              : newState.status === "stopped"
+              ? `Cleanup stopped. ${newState.removedCount} posts unsaved.`
+              : `Attention needed: ${newState.message}`,
+            priority: 1
+          });
+        }
+      });
+    }
   }
   if (areaName === "local" && changes[THEME_STORAGE_KEY]) {
     const savedTheme = changes[THEME_STORAGE_KEY].newValue;
@@ -470,6 +530,14 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
 
 void loadTheme().catch((error) => {
   showError(`Could not load your theme preference: ${error.message}`);
+});
+
+void loadSpeed().catch((error) => {
+  showError(`Could not load your speed preference: ${error.message}`);
+});
+
+void loadNotifyPreference().catch((error) => {
+  showError(`Could not load your notification preference: ${error.message}`);
 });
 
 void connectToPage().catch((error) => {
