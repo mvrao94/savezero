@@ -113,6 +113,16 @@ function applySpeed(speed) {
   speedOptions.forEach((option) => {
     option.checked = option.value === speed;
   });
+  
+  // Update the description text
+  const speedDescElement = document.querySelector('.settings-card[aria-label="Speed settings"] .settings-copy p');
+  if (speedDescElement) {
+    if (speed === "fast") {
+      speedDescElement.textContent = "Faster - about 1,200/hour";
+    } else {
+      speedDescElement.textContent = "Safest - about 760/hour";
+    }
+  }
 }
 
 async function loadSpeed() {
@@ -265,6 +275,7 @@ async function connectToPage() {
 async function openSavedInNewTab() {
   navigationButton.disabled = true;
   showError("");
+  const originalMessage = connectionMessage.textContent;
   connectionMessage.textContent = "Opening Instagram Saved tab...";
 
   try {
@@ -285,99 +296,126 @@ async function openSavedInNewTab() {
       await Promise.race([permissionPromise, timeoutPromise]);
     }
 
+    // Check if we already have username cached
+    const cached = await chrome.storage.local.get('savezero.username');
+    let profilePath = cached['savezero.username'] || null;
+
+    // If no cached username, try to detect it
+    if (!profilePath) {
+      const existingTabs = await chrome.tabs.query({ url: "*://www.instagram.com/*" });
+      let detectionTabId = null;
+
+      if (existingTabs.length > 0) {
+        // Use existing Instagram tab for detection
+        detectionTabId = existingTabs[0].id;
+      } else {
+        // Create a temporary tab for detection
+        const tempTab = await chrome.tabs.create({
+          url: INSTAGRAM_ORIGIN,
+          windowId: activeTab.windowId,
+          active: false
+        });
+        detectionTabId = tempTab.id;
+        await waitForTabLoad(detectionTabId);
+      }
+
+      // Try to detect username
+      const [usernameCheck] = await chrome.scripting.executeScript({
+        target: { tabId: detectionTabId },
+        func: () => {
+          // Check script tags for username in JSON data
+          const scripts = document.querySelectorAll('script[type="application/ld+json"], script:not([src])');
+          for (const script of scripts) {
+            try {
+              const text = script.textContent;
+              if (text.includes('username')) {
+                const usernameMatch = text.match(/"username"\s*:\s*"([^"]+)"/);
+                if (usernameMatch && usernameMatch[1]) {
+                  return '/' + usernameMatch[1] + '/';
+                }
+              }
+            } catch (e) {}
+          }
+          
+          // Check meta tags
+          const ogUrl = document.querySelector('meta[property="og:url"]');
+          if (ogUrl) {
+            const match = ogUrl.content.match(/instagram\.com\/([^/?]+)/);
+            if (match && match[1]) {
+              return '/' + match[1] + '/';
+            }
+          }
+          
+          // Check window._sharedData
+          if (window._sharedData?.config?.viewer?.username) {
+            return '/' + window._sharedData.config.viewer.username + '/';
+          }
+          
+          // Check current URL if on a profile page
+          const path = window.location.pathname;
+          const parts = path.split('/').filter(p => p);
+          if (parts.length === 1) {
+            return '/' + parts[0] + '/';
+          }
+          
+          return null;
+        }
+      });
+      
+      profilePath = usernameCheck?.result || null;
+      
+      // Cache the username if found
+      if (profilePath) {
+        await chrome.storage.local.set({ 'savezero.username': profilePath });
+      }
+    }
+
+    if (!profilePath) {
+      throw new Error("Could not detect your Instagram username. Please visit your Instagram profile first, then try again.");
+    }
+    
+    // Create or reuse tab for saved posts
     const existingTabs = await chrome.tabs.query({ url: "*://www.instagram.com/*" });
     let savedTab;
-    let profileTabId = activeTab.id;
-
-    if (existingTabs.length > 0) {
-      profileTabId = existingTabs[0].id;
-      
-      const [isSavedResult] = await chrome.scripting.executeScript({
-        target: { tabId: profileTabId },
-        func: isSavedCollectionLocation
-      });
-      
-      if (isSavedResult?.result) {
-        savedTab = existingTabs[0];
-      } else {
-        await chrome.tabs.update(profileTabId, { url: INSTAGRAM_ORIGIN });
-        await waitForTabLoad(profileTabId);
+    
+    // Check if any existing tab is already on saved posts
+    for (const tab of existingTabs) {
+      if (tab.url && tab.url.includes('/saved/')) {
+        savedTab = tab;
+        break;
       }
     }
-
-    if (!savedTab) {
+    
+    const savedUrl = `${INSTAGRAM_ORIGIN}${profilePath}saved/all-posts/`;
+    
+    if (savedTab) {
+      // Navigate existing saved tab
+      await chrome.tabs.update(savedTab.id, { url: savedUrl, active: true });
+    } else {
+      // Create new tab
       savedTab = await chrome.tabs.create({
-        url: INSTAGRAM_ORIGIN,
+        url: savedUrl,
         windowId: activeTab.windowId,
-        active: false
+        active: true
       });
-      if (!savedTab?.id) {
-        throw new Error("Could not create an Instagram tab.");
-      }
-      profileTabId = savedTab.id;
-      await waitForTabLoad(profileTabId);
     }
-
-    // Try to detect username from page
-    const [usernameCheck] = await chrome.scripting.executeScript({
-      target: { tabId: profileTabId },
-      func: () => {
-        // Check script tags for username in JSON data
-        const scripts = document.querySelectorAll('script[type="application/ld+json"], script:not([src])');
-        for (const script of scripts) {
-          try {
-            const text = script.textContent;
-            if (text.includes('username')) {
-              const usernameMatch = text.match(/"username"\s*:\s*"([^"]+)"/);
-              if (usernameMatch && usernameMatch[1]) {
-                return '/' + usernameMatch[1] + '/';
-              }
-            }
-          } catch (e) {}
-        }
-        
-        // Check meta tags
-        const ogUrl = document.querySelector('meta[property="og:url"]');
-        if (ogUrl) {
-          const match = ogUrl.content.match(/instagram\.com\/([^/?]+)/);
-          if (match && match[1]) {
-            return '/' + match[1] + '/';
-          }
-        }
-        
-        // Check window._sharedData
-        if (window._sharedData?.config?.viewer?.username) {
-          return '/' + window._sharedData.config.viewer.username + '/';
-        }
-        
-        // Check current URL
-        const path = window.location.pathname;
-        const parts = path.split('/').filter(p => p);
-        if (parts.length === 1) {
-          return '/' + parts[0] + '/';
-        }
-        
-        return null;
-      }
-    });
     
-    let profilePath = usernameCheck?.result || null;
-    
-    // Navigate to saved posts
-    const savedUrl = profilePath 
-      ? `${INSTAGRAM_ORIGIN}${profilePath}saved/all-posts/`
-      : `${INSTAGRAM_ORIGIN}/saved/all-posts/`;
-      
-    await chrome.tabs.update(savedTab.id, { url: savedUrl });
     await waitForTabLoad(savedTab.id);
     await waitForSavedPage(savedTab.id);
     await chrome.scripting.executeScript({
       target: { tabId: savedTab.id },
       files: ["content.js"]
     });
-    await chrome.tabs.update(savedTab.id, { active: true });
+    
+    // Success
+    connectionMessage.textContent = "Saved tab opened successfully!";
+    setTimeout(() => {
+      connectionMessage.textContent = originalMessage;
+      navigationButton.disabled = false;
+    }, 2000);
   } catch (error) {
     navigationButton.disabled = false;
+    connectionMessage.textContent = originalMessage;
     showError(error.message || "SaveZero could not open Instagram Saved.");
   }
 }
@@ -395,17 +433,40 @@ async function waitForTabLoad(tabId) {
 }
 
 async function waitForSavedPage(tabId) {
-  const deadline = Date.now() + 15000;
+  const deadline = Date.now() + 20000; // Increased to 20 seconds
   while (Date.now() < deadline) {
-    const [result] = await chrome.scripting.executeScript({
-      target: { tabId },
-      func: isSavedCollectionLocation
-    });
-    if (result?.result) {
-      return;
+    try {
+      // First check the tab URL directly
+      const tab = await chrome.tabs.get(tabId);
+      if (tab.url && tab.url.toLowerCase().includes('/saved/')) {
+        // URL is correct, now wait for page to be loaded
+        if (tab.status === 'complete') {
+          return;
+        }
+      }
+      
+      // Also try checking via script execution
+      const [result] = await chrome.scripting.executeScript({
+        target: { tabId },
+        func: isSavedCollectionLocation
+      });
+      if (result?.result) {
+        return;
+      }
+    } catch (error) {
+      // Tab might not be ready yet, continue waiting
     }
-    await new Promise((resolve) => setTimeout(resolve, 250));
+    await new Promise((resolve) => setTimeout(resolve, 500));
   }
+  
+  // Before throwing error, check one final time
+  try {
+    const tab = await chrome.tabs.get(tabId);
+    if (tab.url && tab.url.toLowerCase().includes('/saved/')) {
+      return; // URL is correct even if script didn't confirm
+    }
+  } catch (e) {}
+  
   throw new Error("Instagram did not open the Saved page in the new tab.");
 }
 
@@ -485,7 +546,10 @@ startButton.addEventListener("click", () => void sendCommand("SAVEZERO_START"));
 pauseButton.addEventListener("click", () => void sendCommand("SAVEZERO_PAUSE"));
 resumeButton.addEventListener("click", () => void sendCommand("SAVEZERO_RESUME"));
 stopButton.addEventListener("click", () => void sendCommand("SAVEZERO_STOP"));
-navigationButton.addEventListener("click", () => void openSavedInNewTab());
+navigationButton.addEventListener("click", (e) => {
+  e.preventDefault();
+  void openSavedInNewTab();
+});
 
 chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
   if (tabId === activeTab?.id && changeInfo.url) {

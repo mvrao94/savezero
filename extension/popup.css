@@ -546,6 +546,11 @@ h1 {
   border: 1px solid var(--line);
   border-radius: 16px;
   background: var(--surface);
+  margin-bottom: 12px;
+}
+
+.settings-card:last-child {
+  margin-bottom: 0;
 }
 
 .settings-row {
