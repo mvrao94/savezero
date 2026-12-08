@@ -261,30 +261,52 @@ async function openSavedInNewTab() {
       throw new Error("Instagram access was not granted. SaveZero needs it to open a separate Saved tab.");
     }
 
-    const tabUrl = isInstagramPage && activeTab.url
-      ? activeTab.url
-      : `${INSTAGRAM_ORIGIN}/`;
-    const savedTab = await chrome.tabs.create({
-      url: tabUrl,
-      windowId: activeTab.windowId,
-      active: false
-    });
-    if (!savedTab?.id) {
-      throw new Error("Could not create an Instagram tab.");
+    // Try to reuse existing Instagram tab if possible
+    const existingTabs = await chrome.tabs.query({ url: "*://www.instagram.com/*" });
+    let savedTab;
+    let profileTabId = activeTab.id;
+
+    if (existingTabs.length > 0) {
+      // Find a tab that's already at Instagram
+      profileTabId = existingTabs[0].id;
+      
+      // Check if it's already on a saved page
+      const [isSavedResult] = await chrome.scripting.executeScript({
+        target: { tabId: profileTabId },
+        func: isSavedCollectionLocation
+      });
+      
+      if (isSavedResult?.result) {
+        savedTab = existingTabs[0];
+      } else {
+        // Navigate to profile first to get the path
+        await chrome.tabs.update(profileTabId, { url: INSTAGRAM_ORIGIN });
+        await waitForTabLoad(profileTabId);
+      }
     }
 
-    await waitForTabLoad(savedTab.id);
-    const [profileResult] = await chrome.scripting.executeScript({
-      target: { tabId: savedTab.id },
-      func: getSignedInProfilePath
-    });
-    if (!profileResult?.result) {
-      throw new Error("Could not identify the signed-in Instagram profile from the visible navigation.");
+    if (!savedTab) {
+      // Create new tab if needed
+      savedTab = await chrome.tabs.create({
+        url: INSTAGRAM_ORIGIN,
+        windowId: activeTab.windowId,
+        active: false
+      });
+      if (!savedTab?.id) {
+        throw new Error("Could not create an Instagram tab.");
+      }
+      profileTabId = savedTab.id;
+      await waitForTabLoad(profileTabId);
     }
 
+    // Get profile path with retries
+    const profilePath = await waitForSignedInProfilePathWithRetry(profileTabId);
+    
+    // Navigate to saved posts
     await chrome.tabs.update(savedTab.id, {
-      url: `${INSTAGRAM_ORIGIN}${profileResult.result}saved/all-posts/`
+      url: `${INSTAGRAM_ORIGIN}${profilePath}saved/all-posts/`
     });
+    
     await waitForTabLoad(savedTab.id);
     await waitForSavedPage(savedTab.id);
     await chrome.scripting.executeScript({
@@ -296,6 +318,61 @@ async function openSavedInNewTab() {
     navigationButton.disabled = false;
     showError(error.message || "SaveZero could not open Instagram Saved.");
   }
+}
+
+// Retry version with exponential backoff
+async function waitForSignedInProfilePathWithRetry(tabId) {
+  let lastProfilePath = null;
+  const maxRetries = 8;
+  const baseDelay = 250;
+
+  for (let attempt = 0; attempt < maxRetries; attempt++) {
+    try {
+      const [profileResult] = await chrome.scripting.executeScript({
+        target: { tabId },
+        func: getSignedInProfilePath
+      });
+      
+      if (profileResult?.result) {
+        // Check if path is different from last time (to avoid stale cached data)
+        if (profileResult.result !== lastProfilePath) {
+          lastProfilePath = profileResult.result;
+          // Verify the path looks valid (not empty, not just /)
+          if (profileResult.result && profileResult.result.length > 1) {
+            return profileResult.result;
+          }
+        }
+      }
+    } catch (error) {
+      // Log but continue retrying
+      console.warn(`Profile path attempt ${attempt + 1} failed:`, error);
+    }
+
+    // Exponential backoff: 250ms, 500ms, 1000ms, etc.
+    const delay = baseDelay * Math.pow(2, attempt);
+    await new Promise((resolve) => setTimeout(resolve, delay));
+  }
+
+  throw new Error(
+    "Could not find your Instagram profile link. Sign in to Instagram, wait for the page to finish loading, and try again."
+  );
+}
+
+async function waitForSignedInProfilePath(tabId) {
+  const deadline = Date.now() + 15000;
+  while (Date.now() < deadline) {
+    const [profileResult] = await chrome.scripting.executeScript({
+      target: { tabId },
+      func: getSignedInProfilePath
+    });
+    if (profileResult?.result) {
+      return profileResult.result;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+  throw new Error(
+    "Could not find your Instagram profile link. Sign in to Instagram, wait for the page to finish loading, and try again."
+  );
 }
 
 async function waitForTabLoad(tabId) {
