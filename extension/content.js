@@ -52,10 +52,12 @@
     return state;
   }
 
+  function isInstagramHost(hostname) {
+    return hostname === "www.instagram.com" || hostname === "instagram.com";
+  }
+
   function getPostAnchors() {
-    const anchors = [...document.querySelectorAll(
-      "main a[href*='/p/'], main a[href*='/reel/'], a[href*='/p/'], a[href*='/reel/']"
-    )];
+    const anchors = [...document.querySelectorAll("a[href]")];
     const unique = new Map();
     for (const anchor of anchors) {
       const rect = anchor.getBoundingClientRect();
@@ -64,10 +66,10 @@
       }
       try {
         const url = new URL(anchor.href);
-        if (url.hostname !== "www.instagram.com") {
+        if (!isInstagramHost(url.hostname)) {
           continue;
         }
-        const match = url.pathname.match(/^\/(p|reel)\/([^/]+)/);
+        const match = url.pathname.match(/(?:^|\/)(p|reel)\/([^/]+)/);
         if (match) {
           unique.set(`/${match[1]}/${match[2]}/`, anchor);
         }
@@ -82,7 +84,7 @@
   }
 
   function isSavedCollectionPage() {
-    return location.hostname === "www.instagram.com" &&
+    return isInstagramHost(location.hostname) &&
       location.pathname.toLowerCase().includes("/saved/");
   }
 
@@ -103,8 +105,41 @@
     return ACTION_BLOCK_MARKERS.find((marker) => alertText.includes(marker));
   }
 
+  function getUnsaveConfirmationSnapshot() {
+    return new Map(
+      [...document.querySelectorAll('[role="alert"], [role="status"]')].map((element) => [
+        element,
+        (element.innerText || element.textContent || "").toLowerCase()
+      ])
+    );
+  }
+
+  function hasNewUnsaveConfirmation(previousMessages) {
+    return [...document.querySelectorAll('[role="alert"], [role="status"]')].some((element) => {
+      const message = (element.innerText || element.textContent || "").toLowerCase();
+      const isConfirmation =
+        /\bremoved from (?:your )?(?:saved|collection)\b/.test(message) ||
+        /\b(?:post|photo|video|reel) (?:was |has been )?unsaved\b/.test(message);
+      return isConfirmation && previousMessages.get(element) !== message;
+    });
+  }
+
   function getControls(dialog) {
-    return [...dialog.querySelectorAll('button, [role="button"]')];
+    const controls = [...dialog.querySelectorAll('button, [role="button"]')].filter((control) => {
+      const style = getComputedStyle(control);
+      const rect = control.getBoundingClientRect();
+      return rect.width > 0 &&
+        rect.height > 0 &&
+        style.display !== "none" &&
+        style.visibility !== "hidden" &&
+        style.opacity !== "0" &&
+        control.getAttribute("aria-hidden") !== "true" &&
+        control.getAttribute("aria-disabled") !== "true" &&
+        !control.disabled;
+    });
+    return controls.filter((control) =>
+      !controls.some((candidate) => candidate !== control && control.contains(candidate))
+    );
   }
 
   function controlLabels(control) {
@@ -222,11 +257,13 @@
       );
     }
 
+    const previousUnsaveMessages = getUnsaveConfirmationSnapshot();
     unsaveControl.click();
     await waitFor(() => {
       const currentDialog = document.querySelector('[role="dialog"]');
-      return currentDialog && findSaveControl(currentDialog);
-    }, 5000, "Instagram to confirm the post is unsaved");
+      return (currentDialog && findSaveControl(currentDialog)) ||
+        hasNewUnsaveConfirmation(previousUnsaveMessages);
+    }, 10000, "that the post is unsaved; check it manually before retrying because the action may already have succeeded");
 
     await closeDialog(document.querySelector('[role="dialog"]') || dialog);
     return "removed";

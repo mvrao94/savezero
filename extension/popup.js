@@ -5,6 +5,7 @@ const stopButton = document.querySelector("#stop-button");
 const confirmAction = document.querySelector("#confirm-action");
 const pageLabel = document.querySelector("#page-label");
 const connectionMessage = document.querySelector("#connection-message");
+const navigationButton = document.querySelector("#navigation-button");
 const runCard = document.querySelector("#run-card");
 const statusChip = document.querySelector("#status-chip");
 const runMessage = document.querySelector("#run-message");
@@ -12,16 +13,83 @@ const removedCount = document.querySelector("#removed-count");
 const skippedCount = document.querySelector("#skipped-count");
 const activityBar = document.querySelector("#activity-bar");
 const errorMessage = document.querySelector("#error-message");
-const themeTrigger = document.querySelector("#theme-trigger");
-const themeOptionsPanel = document.querySelector("#theme-options");
+const homeView = document.querySelector("#home-view");
+const settingsView = document.querySelector("#settings-view");
+const settingsTrigger = document.querySelector("#settings-trigger");
+const settingsBackButton = document.querySelector("#settings-back-button");
 const themeOptions = document.querySelectorAll('input[name="theme"]');
 
 let activeTab;
 let currentState;
+let isInstagramPage = false;
 let isSavedPage = false;
 let visiblePostCount = 0;
 let runInAnotherTab = false;
 const THEME_STORAGE_KEY = "savezero.theme";
+const INSTAGRAM_ORIGIN = "https://www.instagram.com";
+const INSTAGRAM_PERMISSION = `${INSTAGRAM_ORIGIN}/*`;
+
+function getSignedInProfilePath() {
+  const isVisible = (element) => element.getClientRects().length > 0;
+  const getName = (element) =>
+    (element.getAttribute("aria-label") || element.getAttribute("title") || element.textContent || "")
+      .trim();
+  const navigations = Array.from(document.querySelectorAll('nav, [role="navigation"]'));
+  const links = navigations.flatMap((navigation) =>
+    Array.from(navigation.querySelectorAll('a[href], [role="link"]'))
+  );
+  const reservedPaths = new Set([
+    "about",
+    "accounts",
+    "direct",
+    "explore",
+    "legal",
+    "p",
+    "reels",
+    "stories",
+    "tv"
+  ]);
+  const candidates = links.flatMap((link) => {
+    if (!isVisible(link)) {
+      return [];
+    }
+
+    const href = link.getAttribute("href");
+    if (!href) {
+      return [];
+    }
+    const destination = new URL(href, location.href);
+    const match = destination.origin === location.origin &&
+      destination.pathname.match(/^\/([^/]+)\/?$/);
+    if (!match || reservedPaths.has(match[1].toLowerCase())) {
+      return [];
+    }
+
+    return [{
+      path: `/${match[1]}/`,
+      name: getName(link).toLocaleLowerCase(),
+      hasImage: Boolean(link.querySelector("img"))
+    }];
+  });
+  const profileLink = candidates.find(({ name }) => name === "profile" || name === "your profile") ||
+    candidates.find(({ hasImage }) => hasImage);
+
+  return profileLink?.path || null;
+}
+
+function isSavedCollectionLocation() {
+  return (location.hostname === "www.instagram.com" || location.hostname === "instagram.com") &&
+    location.pathname.toLowerCase().includes("/saved/");
+}
+
+function isSavedCollectionUrl(value) {
+  if (!value) {
+    return false;
+  }
+  const url = new URL(value);
+  return (url.hostname === "www.instagram.com" || url.hostname === "instagram.com") &&
+    url.pathname.toLowerCase().includes("/saved/");
+}
 
 function showError(message) {
   errorMessage.textContent = message;
@@ -29,12 +97,9 @@ function showError(message) {
 }
 
 function applyTheme(theme) {
-  const themeName = theme === "light" ? "Light" : theme === "dark" ? "Dark" : "System";
   themeOptions.forEach((option) => {
     option.checked = option.value === theme;
   });
-  themeTrigger.setAttribute("aria-label", `Appearance settings. Current theme: ${themeName}`);
-  themeTrigger.title = `Appearance: ${themeName}`;
   if (theme === "light" || theme === "dark") {
     document.documentElement.dataset.theme = theme;
   } else {
@@ -46,6 +111,22 @@ async function loadTheme() {
   const result = await chrome.storage.local.get(THEME_STORAGE_KEY);
   const savedTheme = result[THEME_STORAGE_KEY];
   applyTheme(["light", "dark"].includes(savedTheme) ? savedTheme : "system");
+}
+
+function openSettings() {
+  homeView.hidden = true;
+  settingsView.hidden = false;
+  document.body.classList.add("settings-open");
+  settingsTrigger.setAttribute("aria-expanded", "true");
+  settingsBackButton.focus();
+}
+
+function closeSettings() {
+  settingsView.hidden = true;
+  homeView.hidden = false;
+  document.body.classList.remove("settings-open");
+  settingsTrigger.setAttribute("aria-expanded", "false");
+  settingsTrigger.focus();
 }
 
 function isActiveRun(state) {
@@ -62,11 +143,17 @@ function render() {
 
   connectionMessage.textContent = runInAnotherTab
     ? "A cleanup is active in another Instagram tab. Switch to that tab to control it."
-    : isSavedPage
-      ? visiblePostCount > 0
-        ? `${visiblePostCount} posts are currently loaded. This may not be the full collection.`
-        : "No saved posts are currently visible. Wait for the collection to load, then reopen SaveZero."
-      : "Open an Instagram saved-post collection to get started.";
+    : busy && !isSavedPage
+      ? "A post is open while cleanup runs. Use the controls below to pause or stop."
+      : state?.status === "needs_attention" && !isSavedPage
+        ? "Review the open Instagram post before trying again."
+        : isSavedPage
+          ? visiblePostCount > 0
+            ? `${visiblePostCount} posts are currently loaded. This may not be the full collection.`
+            : "No saved post links were detected. Wait for the collection to load, then reopen SaveZero."
+          : isInstagramPage
+            ? "Open Saved in a separate tab. Your current Instagram page will stay open."
+            : "Open Instagram Saved in a separate tab. Your current page will stay open.";
 
   startButton.disabled = !ready || !confirmAction.checked || busy;
   confirmAction.disabled = !ready || busy;
@@ -102,7 +189,7 @@ function render() {
 
 async function getActiveTab() {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  if (!tab?.id || !tab.url) {
+  if (!tab?.id) {
     throw new Error("Could not identify the active browser tab.");
   }
   return tab;
@@ -110,19 +197,37 @@ async function getActiveTab() {
 
 async function connectToPage() {
   activeTab = await getActiveTab();
+  isInstagramPage = false;
+  isSavedPage = false;
+  visiblePostCount = 0;
+  if (!activeTab.url) {
+    pageLabel.textContent = "No saved collection open";
+    navigationButton.textContent = "Open Saved in a new tab";
+    navigationButton.hidden = false;
+    currentState = await readStoredState();
+    showError("");
+    render();
+    return;
+  }
+
   const url = new URL(activeTab.url);
-  isSavedPage = url.hostname === "www.instagram.com" && url.pathname.includes("/saved/");
+  isInstagramPage = url.hostname === "www.instagram.com" || url.hostname === "instagram.com";
+  isSavedPage = isSavedCollectionUrl(activeTab.url);
 
   if (!isSavedPage) {
-    pageLabel.textContent = "Instagram saved collection";
+    pageLabel.textContent = "No saved collection open";
+    navigationButton.textContent = "Open Saved in a new tab";
+    navigationButton.hidden = false;
     currentState = await readStoredState();
+    showError("");
     render();
     return;
   }
 
   pageLabel.textContent = url.pathname.includes("all-posts")
     ? "All saved posts"
-    : "Open collection";
+    : "Saved collection";
+  navigationButton.hidden = true;
 
   try {
     await chrome.scripting.executeScript({
@@ -143,6 +248,83 @@ async function connectToPage() {
   render();
 }
 
+async function openSavedInNewTab() {
+  navigationButton.disabled = true;
+  showError("");
+  connectionMessage.textContent = "Requesting Instagram access to open Saved in a separate tab.";
+
+  try {
+    const hasInstagramAccess = await chrome.permissions.request({
+      origins: [INSTAGRAM_PERMISSION]
+    });
+    if (!hasInstagramAccess) {
+      throw new Error("Instagram access was not granted. SaveZero needs it to open a separate Saved tab.");
+    }
+
+    const tabUrl = isInstagramPage && activeTab.url
+      ? activeTab.url
+      : `${INSTAGRAM_ORIGIN}/`;
+    const savedTab = await chrome.tabs.create({
+      url: tabUrl,
+      windowId: activeTab.windowId,
+      active: false
+    });
+    if (!savedTab?.id) {
+      throw new Error("Could not create an Instagram tab.");
+    }
+
+    await waitForTabLoad(savedTab.id);
+    const [profileResult] = await chrome.scripting.executeScript({
+      target: { tabId: savedTab.id },
+      func: getSignedInProfilePath
+    });
+    if (!profileResult?.result) {
+      throw new Error("Could not identify the signed-in Instagram profile from the visible navigation.");
+    }
+
+    await chrome.tabs.update(savedTab.id, {
+      url: `${INSTAGRAM_ORIGIN}${profileResult.result}saved/all-posts/`
+    });
+    await waitForTabLoad(savedTab.id);
+    await waitForSavedPage(savedTab.id);
+    await chrome.scripting.executeScript({
+      target: { tabId: savedTab.id },
+      files: ["content.js"]
+    });
+    await chrome.tabs.update(savedTab.id, { active: true });
+  } catch (error) {
+    navigationButton.disabled = false;
+    showError(error.message || "SaveZero could not open Instagram Saved.");
+  }
+}
+
+async function waitForTabLoad(tabId) {
+  const deadline = Date.now() + 20000;
+  while (Date.now() < deadline) {
+    const tab = await chrome.tabs.get(tabId);
+    if (tab.status === "complete") {
+      return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 200));
+  }
+  throw new Error("Instagram did not finish loading in the new tab.");
+}
+
+async function waitForSavedPage(tabId) {
+  const deadline = Date.now() + 15000;
+  while (Date.now() < deadline) {
+    const [result] = await chrome.scripting.executeScript({
+      target: { tabId },
+      func: isSavedCollectionLocation
+    });
+    if (result?.result) {
+      return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+  throw new Error("Instagram did not open the Saved page in the new tab.");
+}
+
 async function readStoredState() {
   const result = await chrome.storage.local.get("savezero.extensionState");
   return result["savezero.extensionState"] || null;
@@ -154,6 +336,17 @@ async function sendCommand(type) {
     if (!activeTab?.id) {
       throw new Error("The active tab is no longer available.");
     }
+    if (type === "SAVEZERO_START") {
+      const currentTab = await getActiveTab();
+      if (currentTab.id !== activeTab.id) {
+        throw new Error("The active tab changed. Reopen SaveZero in the tab you want to clean up.");
+      }
+      activeTab = currentTab;
+      if (!isSavedCollectionUrl(currentTab.url)) {
+        await connectToPage();
+        throw new Error("Open an Instagram saved-post collection before starting.");
+      }
+    }
     const response = await chrome.tabs.sendMessage(activeTab.id, {
       type,
       tabId: activeTab.id
@@ -162,6 +355,9 @@ async function sendCommand(type) {
       throw new Error(response.error);
     }
     currentState = response.state;
+    if (type === "SAVEZERO_START") {
+      confirmAction.checked = false;
+    }
     render();
   } catch (error) {
     showError(error.message || "SaveZero could not complete that action.");
@@ -169,14 +365,8 @@ async function sendCommand(type) {
 }
 
 confirmAction.addEventListener("change", render);
-themeTrigger.addEventListener("click", () => {
-  const isOpen = themeOptionsPanel.hidden;
-  themeOptionsPanel.hidden = !isOpen;
-  themeTrigger.setAttribute("aria-expanded", String(isOpen));
-  if (isOpen) {
-    themeOptionsPanel.querySelector('input:checked')?.focus();
-  }
-});
+settingsTrigger.addEventListener("click", openSettings);
+settingsBackButton.addEventListener("click", closeSettings);
 themeOptions.forEach((option) => option.addEventListener("change", () => {
   const theme = option.value;
   applyTheme(theme);
@@ -184,32 +374,26 @@ themeOptions.forEach((option) => option.addEventListener("change", () => {
     showError(`Could not save your theme preference: ${error.message}`);
   });
 }));
-themeOptionsPanel.addEventListener("keydown", (event) => {
-  if (event.key === "Escape") {
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && !settingsView.hidden) {
     event.preventDefault();
-    themeOptionsPanel.hidden = true;
-    themeTrigger.setAttribute("aria-expanded", "false");
-    themeTrigger.focus();
-  }
-});
-document.addEventListener("click", (event) => {
-  if (
-    !themeOptionsPanel.hidden &&
-    !themeOptionsPanel.contains(event.target) &&
-    !themeTrigger.contains(event.target)
-  ) {
-    const focusIsInPanel = themeOptionsPanel.contains(document.activeElement);
-    themeOptionsPanel.hidden = true;
-    themeTrigger.setAttribute("aria-expanded", "false");
-    if (focusIsInPanel) {
-      themeTrigger.focus();
-    }
+    closeSettings();
   }
 });
 startButton.addEventListener("click", () => void sendCommand("SAVEZERO_START"));
 pauseButton.addEventListener("click", () => void sendCommand("SAVEZERO_PAUSE"));
 resumeButton.addEventListener("click", () => void sendCommand("SAVEZERO_RESUME"));
 stopButton.addEventListener("click", () => void sendCommand("SAVEZERO_STOP"));
+navigationButton.addEventListener("click", () => void openSavedInNewTab());
+
+chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
+  if (tabId === activeTab?.id && changeInfo.url) {
+    void connectToPage().catch((error) => {
+      showError(error.message || "SaveZero could not refresh this tab.");
+      render();
+    });
+  }
+});
 
 chrome.storage.onChanged.addListener((changes, areaName) => {
   if (areaName === "local" && changes["savezero.extensionState"]) {

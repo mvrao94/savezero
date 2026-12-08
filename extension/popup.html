@@ -9,44 +9,24 @@
   </head>
   <body>
     <main class="app">
-      <header class="header">
-        <div class="brand-mark" aria-hidden="true">
-          <svg viewBox="0 0 32 32" role="presentation" aria-hidden="true" focusable="false">
-            <path d="M9 5.5h14a2 2 0 0 1 2 2v19l-9-5.3-9 5.3v-19a2 2 0 0 1 2-2Z"/>
-            <path class="brand-spark" d="M23.5 3.5v5m-2.5-2.5h5"/>
-          </svg>
-        </div>
-        <div class="brand-copy">
-          <h1>SaveZero</h1>
-          <p class="eyebrow">SAVED-POST CLEANUP</p>
-        </div>
-        <span class="version"><span aria-hidden="true"></span> BETA</span>
-        <button class="theme-trigger" id="theme-trigger" type="button"
-              aria-label="Appearance settings. Current theme: System"
-              aria-expanded="false" aria-controls="theme-options"
-              title="Appearance: System">
-          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-            <circle cx="12" cy="12" r="4"/>
-            <path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/>
-          </svg>
-        </button>
-      </header>
-
-      <fieldset class="theme-options" id="theme-options" hidden>
-        <legend>Appearance</legend>
-        <label class="theme-option">
-          <input type="radio" name="theme" value="system" checked>
-          <span>System</span>
-        </label>
-        <label class="theme-option">
-          <input type="radio" name="theme" value="light">
-          <span>Light</span>
-        </label>
-        <label class="theme-option">
-          <input type="radio" name="theme" value="dark">
-          <span>Dark</span>
-        </label>
-      </fieldset>
+      <div id="home-view">
+        <header class="header">
+          <div class="brand-mark">
+            <img src="icons/brand.svg" alt="">
+          </div>
+          <div class="brand-copy">
+            <h1>SaveZero</h1>
+            <p class="eyebrow">SAVED-POST CLEANUP</p>
+          </div>
+          <span class="version"><span aria-hidden="true"></span> BETA</span>
+          <button class="settings-trigger" id="settings-trigger" type="button"
+                  aria-label="Settings" aria-expanded="false" aria-controls="settings-view">
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="M19.14 12.94c.04-.31.06-.62.06-.94s-.02-.63-.07-.94l2.03-1.58a.5.5 0 0 0 .12-.64l-1.92-3.32a.5.5 0 0 0-.61-.22l-2.39.96a7.28 7.28 0 0 0-1.63-.95l-.36-2.51a.49.49 0 0 0-.49-.4h-3.8a.49.49 0 0 0-.49.4L9.23 5.3c-.59.23-1.14.55-1.63.95l-2.39-.96a.5.5 0 0 0-.61.22L2.68 8.83a.5.5 0 0 0 .12.64l2.03 1.58a7.49 7.49 0 0 0-.06.95c0 .32.02.63.07.94L2.8 14.52a.5.5 0 0 0-.12.64l1.92 3.32a.5.5 0 0 0 .61.22l2.39-.96c.49.4 1.04.72 1.63.95l.36 2.51a.49.49 0 0 0 .49.4h3.8a.49.49 0 0 0 .49-.4l.36-2.51c.59-.23 1.14-.55 1.63-.95l2.39.96a.5.5 0 0 0 .61-.22l1.92-3.32a.5.5 0 0 0-.12-.64l-2.03-1.58Z"/>
+              <circle cx="12" cy="12" r="3"/>
+            </svg>
+          </button>
+        </header>
 
       <section class="intro" aria-labelledby="intro-title">
         <p class="intro-kicker"><span aria-hidden="true">✦</span> YOUR SAVES, YOUR CALL</p>
@@ -71,8 +51,13 @@
       </section>
 
       <p id="connection-message" class="connection-message" role="status" aria-live="polite">
-        Open a saved-post collection on Instagram to get started.
+        Open a Saved collection to get started.
       </p>
+
+      <button id="navigation-button" class="button button-secondary navigation-button"
+              type="button" hidden>
+        Open Saved in a new tab
+      </button>
 
       <section id="run-card" class="run-card" aria-labelledby="run-title" hidden>
         <div class="run-heading">
@@ -91,7 +76,7 @@
       </section>
 
       <p class="privacy-note">
-        Works in this tab only. SaveZero never asks for your password.
+        Chrome remembers Instagram access until revoked. Cleanup still requires your confirmation.
       </p>
 
       <label class="confirmation">
@@ -115,6 +100,47 @@
           </button>
         </div>
       </div>
+
+      </div>
+
+      <section id="settings-view" class="settings-view" aria-labelledby="settings-title" hidden>
+        <header class="settings-header">
+          <button id="settings-back-button" class="back-button" type="button"
+                  aria-label="Back to SaveZero">
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="m15 18-6-6 6-6"/>
+            </svg>
+          </button>
+          <div>
+            <h1 id="settings-title">Settings</h1>
+            <p>Changes save automatically</p>
+          </div>
+        </header>
+
+        <section class="settings-card" aria-label="Appearance settings">
+          <div class="settings-row">
+            <div class="settings-copy">
+              <h2>Appearance</h2>
+              <p>Matches your computer</p>
+            </div>
+            <fieldset class="appearance-options" id="theme-options">
+              <legend class="visually-hidden">Appearance</legend>
+              <label class="theme-option">
+                <input type="radio" name="theme" value="system" checked>
+                <span>System</span>
+              </label>
+              <label class="theme-option">
+                <input type="radio" name="theme" value="light">
+                <span>Light</span>
+              </label>
+              <label class="theme-option">
+                <input type="radio" name="theme" value="dark">
+                <span>Dark</span>
+              </label>
+            </fieldset>
+          </div>
+        </section>
+      </section>
 
       <p id="error-message" class="error-message" role="alert" hidden></p>
       <footer>Independent project · Not affiliated with Instagram or Meta</footer>
