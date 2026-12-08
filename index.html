@@ -3,13 +3,13 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="description" content="SaveZero - Bulk-delete Instagram saved posts with a self-healing local Python automation tool">
-    <meta name="keywords" content="Instagram, automation, Python, saved posts, bulk delete, open source">
-    <meta property="og:title" content="SaveZero - Bulk-delete Instagram Saved Posts">
-    <meta property="og:description" content="Automatically clean thousands of Instagram saved posts. 100% local, open source, and never asks for your password.">
+    <meta name="description" content="SaveZero - Bulk-unsave Instagram saved posts with a Chrome extension or local Python GraphQL automation tool">
+    <meta name="keywords" content="Instagram, automation, Chrome extension, Python, saved posts, bulk unsave, open source">
+    <meta property="og:title" content="SaveZero v0.2.0 - Bulk-unsave Instagram Saved Posts">
+    <meta property="og:description" content="Clean thousands of Instagram saved posts via the SaveZero Chrome Extension or local Python GraphQL automation. 100% local, open source, and never asks for your password.">
     <meta property="og:type" content="website">
     <meta property="og:url" content="https://mvrao94.github.io/savezero/">
-    <title>SaveZero - Bulk-delete Instagram Saved Posts</title>
+    <title>SaveZero - Bulk-unsave Instagram Saved Posts</title>
     <style>
         * {
             margin: 0;
@@ -211,16 +211,37 @@
 
         .demo-placeholder {
             background: var(--card-bg);
-            border: 2px dashed var(--primary);
+            border: 1px solid rgba(99, 102, 241, 0.25);
             border-radius: 1rem;
-            padding: 4rem 2rem;
+            padding: 2rem;
             margin: 2rem auto;
-            max-width: 800px;
+            max-width: 1100px;
         }
 
-        .demo-placeholder p {
+        .screenshot-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+            gap: 1.5rem;
+            margin-top: 1.5rem;
+        }
+
+        .screenshot-card {
+            background: var(--bg-dark);
+            border: 1px solid rgba(99, 102, 241, 0.2);
+            border-radius: 0.75rem;
+            padding: 1rem;
+        }
+
+        .screenshot-card img {
+            width: 100%;
+            border-radius: 0.5rem;
+            display: block;
+        }
+
+        .screenshot-card p {
             color: var(--text-gray);
-            font-size: 1.1rem;
+            font-size: 0.9rem;
+            margin-top: 0.75rem;
         }
 
         /* Installation Section */
@@ -385,19 +406,22 @@
 
     <!-- Hero Section -->
     <section class="hero">
-        <h1>Bulk-delete Instagram Saved Posts in Minutes</h1>
-        <p class="subtitle">Stop clicking "Unsave" thousands of times</p>
+        <h1>Bulk-unsave Instagram Saved Posts in Minutes</h1>
+        <p class="subtitle">Chrome Extension &amp; Local Python CLI (v0.2.0)</p>
         <p class="description">
-            SaveZero automates the cleanup locally through your Chrome session. 
-            It works with your existing login, automatically resumes after crashes, 
-            and <strong>never asks for your Instagram password</strong>.
+            SaveZero automates saved-post cleanup 100% locally in your Chrome browser — either with the
+            <strong>SaveZero Chrome Extension</strong> or the self-healing <strong>Python GraphQL CLI</strong>.
+            It works with your existing login and <strong>never asks for your Instagram password</strong>.
         </p>
         <div class="cta-buttons">
-            <a href="https://github.com/mvrao94/savezero" class="btn btn-primary" target="_blank">
-                <span>⭐</span> Get Started on GitHub
+            <a href="https://github.com/mvrao94/savezero/releases/download/extension-v0.2.0/savezero-chrome-extension.zip" class="btn btn-primary">
+                <span>🧩</span> Download Extension (v0.2.0)
             </a>
             <a href="#installation" class="btn btn-secondary">
                 📦 Quick Install
+            </a>
+            <a href="https://github.com/mvrao94/savezero/releases/tag/v0.2.0" class="btn btn-secondary" target="_blank">
+                🚀 Release v0.2.0
             </a>
         </div>
         <div class="warning">
@@ -413,33 +437,33 @@
         <div class="feature-grid">
             <div class="feature-card">
                 <div class="feature-icon">⚡</div>
-                <h3>Lightning Fast</h3>
-                <p>Clear 2,000+ saved posts without clicking "Unsave" thousands of times. API mode processes posts efficiently with minimal overhead.</p>
+                <h3>Live GraphQL API Mode</h3>
+                <p>Captures and caches Instagram's live <code>/api/graphql</code> unsave mutation from a single click, clearing ~2,000+ posts/hour (~1.5s/post) with automatic self-healing re-capture.</p>
+            </div>
+            <div class="feature-card">
+                <div class="feature-icon">🧩</div>
+                <h3>Chrome Extension (v0.2.0)</h3>
+                <p>Clean directly inside Chrome with Standard (~760/hr), Fast (~1,800/hr), and Aggressive (~2,400/hr) speed presets, desktop notifications, and Open Saved detection.</p>
             </div>
             <div class="feature-card">
                 <div class="feature-icon">🔒</div>
-                <h3>100% Local & Secure</h3>
-                <p>Runs entirely on your machine using your Chrome profile. Zero credentials stored, no data sent anywhere except Instagram.</p>
+                <h3>100% Local &amp; Zero Passwords</h3>
+                <p>Runs entirely on your machine using your active Chrome session. Zero credentials stored, no data sent anywhere except Instagram.</p>
             </div>
             <div class="feature-card">
                 <div class="feature-icon">🔄</div>
                 <h3>Self-Healing Recovery</h3>
-                <p>Automatically recovers from browser crashes, connection drops, or system sleep. Resumes right where it left off.</p>
+                <p>Automatically recovers from browser crashes, DevTools drops, or system sleep, and falls back to Visual UI Mode if needed.</p>
             </div>
             <div class="feature-card">
                 <div class="feature-icon">⏱️</div>
-                <h3>Smart Rate Limiting</h3>
-                <p>Tiered cooldowns: micro-breathers every 40 posts, 15-min rest every 1,000 posts, 1-hour rest every 2,000 posts.</p>
-            </div>
-            <div class="feature-card">
-                <div class="feature-icon">🎯</div>
-                <h3>Dynamic Selectors</h3>
-                <p>Works around Instagram's obfuscated CSS classes using relative XPaths and ARIA attributes. Adapts to platform changes.</p>
+                <h3>Tiered Rate Limiting</h3>
+                <p>Randomized micro-breathers every 40 posts, 15-min rest every 1,000 posts, and 1-hour rest every 2,000 posts in CLI mode.</p>
             </div>
             <div class="feature-card">
                 <div class="feature-icon">🌐</div>
                 <h3>Cross-Platform</h3>
-                <p>Works on Windows, macOS, and Linux. Python 3.10+ supported with comprehensive CI testing.</p>
+                <p>Works on Windows, macOS, and Linux. Python 3.10+ supported with automated unit tests and GitHub Actions CI.</p>
             </div>
         </div>
     </section>
@@ -447,13 +471,22 @@
     <!-- Demo Section -->
     <section class="demo-section" id="demo">
         <h2>See It in Action</h2>
-        <p class="description">Watch SaveZero automatically clear thousands of saved posts</p>
+        <p class="description">SaveZero Chrome Extension v0.2.0</p>
         <div class="demo-placeholder">
-            <p>📹 Demo GIF/Video Coming Soon!</p>
-            <p style="margin-top: 1rem; font-size: 0.9rem;">
-                Check out the <a href="https://github.com/mvrao94/savezero" style="color: var(--primary);">GitHub repository</a> 
-                for screenshots and examples.
-            </p>
+            <div class="screenshot-grid">
+                <div class="screenshot-card">
+                    <img src="docs/screenshots/extension-open-saved-dark.png" alt="SaveZero Extension Open Saved view">
+                    <p>Detects your profile and opens your Saved collection</p>
+                </div>
+                <div class="screenshot-card">
+                    <img src="docs/screenshots/extension-confirm-cleanup-dark.png" alt="SaveZero Extension Confirm Cleanup">
+                    <p>Clear start, pause, and stop controls with live counters</p>
+                </div>
+                <div class="screenshot-card">
+                    <img src="docs/screenshots/extension-settings-dark.png" alt="SaveZero Extension Settings">
+                    <p>Configurable speed presets and desktop notifications</p>
+                </div>
+            </div>
         </div>
     </section>
 
@@ -461,45 +494,43 @@
     <section class="installation" id="installation">
         <h2>Quick Start</h2>
         <div style="max-width: 800px; margin: 0 auto;">
-            <h3 style="margin-bottom: 1rem; color: var(--primary);">1. Clone the Repository</h3>
+            <h3 style="margin-bottom: 1rem; color: var(--primary);">Option A: Chrome Extension (v0.2.0)</h3>
+            <div class="code-block">
+                <code>
+1. Download <a href="https://github.com/mvrao94/savezero/releases/download/extension-v0.2.0/savezero-chrome-extension.zip" style="color: var(--primary);">savezero-chrome-extension.zip</a> and extract it.<br>
+2. Open chrome://extensions in Chrome and enable Developer mode.<br>
+3. Click "Load unpacked" and select the extracted folder.<br>
+4. Open Instagram, click the SaveZero icon, and start cleaning.
+                </code>
+            </div>
+
+            <h3 style="margin: 2rem 0 1rem; color: var(--primary);">Option B: Python CLI (v0.2.0)</h3>
             <div class="code-block">
                 <code>
 git clone https://github.com/mvrao94/savezero.git<br>
-cd savezero
-                </code>
-            </div>
-
-            <h3 style="margin: 2rem 0 1rem; color: var(--primary);">2. Install Dependencies</h3>
-            <div class="code-block">
-                <code>
-pip install -r requirements.txt
-                </code>
-            </div>
-
-            <h3 style="margin: 2rem 0 1rem; color: var(--primary);">3. Run SaveZero</h3>
-            <div class="code-block">
-                <code>
+cd savezero<br>
+pip install -r requirements.txt<br><br>
 <span class="comment"># On Windows:</span><br>
 .\run.bat --username your_instagram_username<br><br>
 <span class="comment"># On Linux/macOS:</span><br>
 ./run.sh --username your_instagram_username<br><br>
-<span class="comment"># Or directly with Python:</span><br>
+<span class="comment"># Or directly with Python 3.10+:</span><br>
 python cleaner.py --username your_instagram_username
                 </code>
             </div>
 
-            <h3 style="margin: 2rem 0 1rem; color: var(--primary);">Or Install as Package</h3>
+            <h3 style="margin: 2rem 0 1rem; color: var(--primary);">Or Install Python Package</h3>
             <div class="code-block">
                 <code>
-pip install git+https://github.com/mvrao94/savezero.git<br>
+pip install git+https://github.com/mvrao94/savezero.git@v0.2.0<br>
 savezero --username your_instagram_username
                 </code>
             </div>
 
             <div style="margin-top: 2rem; padding: 1rem; background: var(--card-bg); border-radius: 0.5rem;">
-                <p><strong>First Run:</strong> SaveZero will open Chrome and pause at an authentication gate. 
-                Log into your Instagram account and complete 2FA. The script will automatically detect successful 
-                authentication and begin clearing.</p>
+                <p><strong>First Run (CLI):</strong> SaveZero will open Chrome and pause at an authentication gate. 
+                Log into your Instagram account and complete 2FA. On your first API-mode post, it captures and caches 
+                Instagram's live GraphQL unsave mutation for fast repeat runs. Press <code>Ctrl+C</code> anytime to stop safely.</p>
             </div>
         </div>
     </section>
@@ -534,6 +565,8 @@ savezero --username your_instagram_username
         </p>
         <p style="margin-top: 0.5rem;">
             <a href="https://github.com/mvrao94/savezero" target="_blank">GitHub</a> • 
+            <a href="https://github.com/mvrao94/savezero/releases" target="_blank">Releases</a> • 
+            <a href="https://github.com/mvrao94/savezero/blob/main/CHANGELOG.md" target="_blank">Changelog</a> • 
             <a href="https://github.com/mvrao94/savezero/blob/main/LICENSE" target="_blank">MIT License</a> • 
             <a href="https://github.com/mvrao94/savezero/blob/main/CONTRIBUTING.md" target="_blank">Contributing</a>
         </p>
