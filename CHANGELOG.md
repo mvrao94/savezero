@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.1] - 2024-12-09
+
+### Added
+- Three-tier speed control: Standard (~760/hr), Fast (~1,800/hr), Aggressive (~2,400/hr)
+- Visual warning system for Aggressive mode with red styling and hover tooltip
+- Dynamic speed descriptions that update based on selection
+
+### Changed
+- Improved Fast mode from ~1,200/hr to ~1,800/hr
+- Enhanced Aggressive mode with clearer visual warnings
+
+### Fixed
+- Fixed tooltip rendering with proper overflow handling
+- Improved settings card spacing and visual hierarchy
+
 ## [0.2.0] - 2026-12-08
 
 ### Added
