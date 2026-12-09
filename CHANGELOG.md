@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.1] - 2024-12-09
+
+### Added
+- **Chrome Extension:** "Continue Cleanup" and "Start New Cleanup" buttons for better workflow control
+- **Chrome Extension:** Context-aware status messages that explain what happened and what to do next
+- **Chrome Extension:** Automatic state clearing when empty collection is detected
+- **Chrome Extension:** Logout detection with automatic state cleanup for shared computer safety
+- **Chrome Extension:** User change detection - unchecks confirmation when different Instagram user logs in
+- **Chrome Extension:** Temporary tab cleanup to prevent memory leaks when opening Saved page
+
+### Changed
+- **Chrome Extension:** Cleanup always starts with fresh 0/0 counts (no stale data from previous runs)
+- **Chrome Extension:** Improved completion messages: differentiates between no posts processed, some removed, and all skipped
+- **Chrome Extension:** Enhanced "Open Saved in a new tab" error handling with logout detection
+- **Chrome Extension:** Individual post status messages are clearer: "Post removed successfully" vs "Post was already unsaved"
+
+### Fixed
+- **Chrome Extension:** State persistence issues - old counts no longer show after page refresh
+- **Chrome Extension:** Stale counts displaying after cleanup completion
+- **Chrome Extension:** Checkbox behavior on shared computers - now unchecks when user changes
+- **Chrome Extension:** Username caching removed for privacy on shared computers
+
 ## [0.2.0] - 2026-12-08
 
 ### Added

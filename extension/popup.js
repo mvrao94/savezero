@@ -1,4 +1,5 @@
 const startButton = document.querySelector("#start-button");
+const resetButton = document.querySelector("#reset-button");
 const pauseButton = document.querySelector("#pause-button");
 const resumeButton = document.querySelector("#resume-button");
 const stopButton = document.querySelector("#stop-button");
@@ -174,16 +175,44 @@ function render() {
       ? "A post is open while cleanup runs. Use the controls below to pause or stop."
       : state?.status === "needs_attention" && !isSavedPage
         ? "Review the open Instagram post before trying again."
-        : isSavedPage
-          ? visiblePostCount > 0
-            ? `${visiblePostCount} posts are currently loaded. This may not be the full collection.`
-            : "No saved post links were detected. Wait for the collection to load, then reopen SaveZero."
-          : isInstagramPage
-            ? "Open Saved in a separate tab. Your current Instagram page will stay open."
-            : "Open Instagram Saved in a separate tab. Your current page will stay open.";
+        : state?.status === "needs_attention" && isSavedPage && visiblePostCount > 0
+          ? `${visiblePostCount} post${visiblePostCount === 1 ? ' is' : 's are'} visible. Click "Continue Cleanup" below to process any remaining posts, or refresh Instagram first.`
+          : state?.status === "needs_attention" && isSavedPage && visiblePostCount === 0
+            ? "Cleanup stopped. Refresh Instagram to confirm the collection is empty, then start a new cleanup if needed."
+            : isSavedPage
+              ? visiblePostCount > 0
+                ? `${visiblePostCount} post${visiblePostCount === 1 ? ' is' : 's are'} currently loaded. This may not be the full collection.`
+                : "No saved post links were detected. Wait for the collection to load, then reopen SaveZero."
+              : isInstagramPage
+                ? "Open Saved in a separate tab. Your current Instagram page will stay open."
+                : "Open Instagram Saved in a separate tab. Your current page will stay open.";
 
   startButton.disabled = !ready || !confirmAction.checked || busy;
   confirmAction.disabled = !ready || busy;
+  
+  // Show reset button when cleanup is done (completed or needs_attention)
+  // Allow reset even if no posts visible (user might want to clear old results)
+  const showReset = state && (state.status === "completed" || state.status === "needs_attention");
+  startButton.hidden = showReset;
+  resetButton.hidden = !showReset;
+  resetButton.disabled = false; // Reset is always available when visible
+  
+  // Smart button text based on context
+  if (showReset) {
+    const hasProcessedPosts = (state.removedCount > 0 || state.skippedCount > 0);
+    const hasVisiblePosts = visiblePostCount > 0;
+    
+    if (hasVisiblePosts && hasProcessedPosts && state.status === "needs_attention") {
+      // Posts visible + already processed some + needs attention = might need to continue
+      resetButton.textContent = "Continue Cleanup";
+    } else if (hasVisiblePosts) {
+      // Posts visible but cleanup done = new batch
+      resetButton.textContent = "Start New Cleanup";
+    } else {
+      // No posts visible = fresh start
+      resetButton.textContent = "Start New Cleanup";
+    }
+  }
   
   // Hide confirmation checkbox when cleanup is running or complete
   confirmAction.parentElement.hidden = busy || (state && state.status === "completed");
@@ -272,10 +301,40 @@ async function connectToPage() {
     currentState = response.state;
     visiblePostCount = response.visiblePostCount;
     
+    // Auto-clear state if collection is empty and cleanup was completed
+    if (visiblePostCount === 0 && currentState && 
+        (currentState.status === "completed" || currentState.status === "needs_attention")) {
+      // Check if Instagram is showing the empty state
+      const [emptyStateCheck] = await chrome.scripting.executeScript({
+        target: { tabId: activeTab.id },
+        func: () => {
+          // Check for Instagram's empty state indicators
+          const emptyText = document.body.textContent;
+          return emptyText.includes('Start Saving') || 
+                 emptyText.includes('No Posts Yet') ||
+                 emptyText.includes('Nothing here');
+        }
+      });
+      
+      if (emptyStateCheck?.result) {
+        // Collection is confirmed empty - auto-clear the old state
+        await chrome.storage.local.remove("savezero.extensionState");
+        currentState = null;
+      }
+    }
+    
     // Detect current Instagram user and check if user changed
     const [userCheck] = await chrome.scripting.executeScript({
       target: { tabId: activeTab.id },
       func: () => {
+        // Check if user is logged in
+        const isLoggedOut = document.querySelector('input[name="username"]') !== null ||
+                           window.location.pathname.includes('/accounts/login');
+        
+        if (isLoggedOut) {
+          return { username: null, loggedOut: true };
+        }
+        
         // Try to detect username from page
         const scripts = document.querySelectorAll('script[type="application/ld+json"], script:not([src])');
         for (const script of scripts) {
@@ -284,33 +343,40 @@ async function connectToPage() {
             if (text.includes('username')) {
               const usernameMatch = text.match(/"username"\s*:\s*"([^"]+)"/);
               if (usernameMatch && usernameMatch[1]) {
-                return usernameMatch[1];
+                return { username: usernameMatch[1], loggedOut: false };
               }
             }
           } catch (e) {}
         }
         
         if (window._sharedData?.config?.viewer?.username) {
-          return window._sharedData.config.viewer.username;
+          return { username: window._sharedData.config.viewer.username, loggedOut: false };
         }
         
-        return null;
+        return { username: null, loggedOut: false };
       }
     });
     
-    const currentUsername = userCheck?.result;
-    if (currentUsername) {
+    const result = userCheck?.result;
+    
+    if (result?.loggedOut) {
+      // User is logged out - clear stored user and uncheck
+      confirmAction.checked = false;
+      await chrome.storage.local.remove('savezero.lastUser');
+    } else if (result?.username) {
       const stored = await chrome.storage.local.get('savezero.lastUser');
       const lastUser = stored['savezero.lastUser'];
       
-      if (lastUser && lastUser !== currentUsername) {
+      if (lastUser && lastUser !== result.username) {
         // Different user detected - uncheck the confirmation
         confirmAction.checked = false;
-        await chrome.storage.local.set({ 'savezero.lastUser': currentUsername });
+        await chrome.storage.local.set({ 'savezero.lastUser': result.username });
       } else if (!lastUser) {
-        // First time - save current user
-        await chrome.storage.local.set({ 'savezero.lastUser': currentUsername });
+        // First time or after logout - save current user and uncheck for safety
+        confirmAction.checked = false;
+        await chrome.storage.local.set({ 'savezero.lastUser': result.username });
       }
+      // If same user and lastUser exists, checkbox stays as is (checked from previous session)
     }
     
     showError("");
@@ -348,6 +414,7 @@ async function openSavedInNewTab() {
     // Always detect username fresh (don't use cache to avoid shared computer issues)
     const existingTabs = await chrome.tabs.query({ url: "*://www.instagram.com/*" });
     let detectionTabId = null;
+    let createdTempTab = false;
 
     if (existingTabs.length > 0) {
       // Use existing Instagram tab for detection
@@ -360,62 +427,79 @@ async function openSavedInNewTab() {
         active: false
       });
       detectionTabId = tempTab.id;
+      createdTempTab = true;
       await waitForTabLoad(detectionTabId);
     }
 
-    // Try to detect username (and verify user is logged in)
-    const [usernameCheck] = await chrome.scripting.executeScript({
-      target: { tabId: detectionTabId },
-      func: () => {
-        // Check if on login page
-        if (document.querySelector('input[name="username"]') || 
-            window.location.pathname.includes('/accounts/login')) {
-          return null; // Not logged in
-        }
+    let profilePath = null;
 
-        // Check script tags for username in JSON data
-        const scripts = document.querySelectorAll('script[type="application/ld+json"], script:not([src])');
-        for (const script of scripts) {
-          try {
-            const text = script.textContent;
-            if (text.includes('username')) {
-              const usernameMatch = text.match(/"username"\s*:\s*"([^"]+)"/);
-              if (usernameMatch && usernameMatch[1]) {
-                return '/' + usernameMatch[1] + '/';
-              }
-            }
-          } catch (e) {}
-        }
-        
-        // Check meta tags
-        const ogUrl = document.querySelector('meta[property="og:url"]');
-        if (ogUrl) {
-          const match = ogUrl.content.match(/instagram\.com\/([^/?]+)/);
-          if (match && match[1]) {
-            return '/' + match[1] + '/';
+    try {
+      // Try to detect username (and verify user is logged in)
+      const [usernameCheck] = await chrome.scripting.executeScript({
+        target: { tabId: detectionTabId },
+        func: () => {
+          // Check if on login page
+          if (document.querySelector('input[name="username"]') || 
+              window.location.pathname.includes('/accounts/login')) {
+            return null; // Not logged in
           }
+
+          // Check script tags for username in JSON data
+          const scripts = document.querySelectorAll('script[type="application/ld+json"], script:not([src])');
+          for (const script of scripts) {
+            try {
+              const text = script.textContent;
+              if (text.includes('username')) {
+                const usernameMatch = text.match(/"username"\s*:\s*"([^"]+)"/);
+                if (usernameMatch && usernameMatch[1]) {
+                  return '/' + usernameMatch[1] + '/';
+                }
+              }
+            } catch (e) {}
+          }
+          
+          // Check meta tags
+          const ogUrl = document.querySelector('meta[property="og:url"]');
+          if (ogUrl) {
+            const match = ogUrl.content.match(/instagram\.com\/([^/?]+)/);
+            if (match && match[1]) {
+              return '/' + match[1] + '/';
+            }
+          }
+          
+          // Check window._sharedData
+          if (window._sharedData?.config?.viewer?.username) {
+            return '/' + window._sharedData.config.viewer.username + '/';
+          }
+          
+          // Check current URL if on a profile page
+          const path = window.location.pathname;
+          const parts = path.split('/').filter(p => p);
+          if (parts.length === 1) {
+            return '/' + parts[0] + '/';
+          }
+          
+          return null;
         }
-        
-        // Check window._sharedData
-        if (window._sharedData?.config?.viewer?.username) {
-          return '/' + window._sharedData.config.viewer.username + '/';
+      });
+      
+      profilePath = usernameCheck?.result || null;
+    } finally {
+      // Clean up temporary tab if we created one
+      if (createdTempTab) {
+        try {
+          await chrome.tabs.remove(detectionTabId);
+        } catch (e) {
+          // Tab might already be closed, ignore error
         }
-        
-        // Check current URL if on a profile page
-        const path = window.location.pathname;
-        const parts = path.split('/').filter(p => p);
-        if (parts.length === 1) {
-          return '/' + parts[0] + '/';
-        }
-        
-        return null;
       }
-    });
-    
-    const profilePath = usernameCheck?.result || null;
+    }
 
     if (!profilePath) {
-      throw new Error("Could not detect your Instagram username. Please log in to Instagram and visit your profile, then try again.");
+      // User is logged out - clear stored user and uncheck confirmation
+      confirmAction.checked = false;
+      await chrome.storage.local.remove('savezero.lastUser');
+      throw new Error("You are not logged in to Instagram. Please log in first, then try again.");
     }
     
     // Create or reuse tab for saved posts
@@ -584,6 +668,76 @@ document.addEventListener("keydown", (event) => {
   }
 });
 startButton.addEventListener("click", () => void sendCommand("SAVEZERO_START"));
+resetButton.addEventListener("click", async () => {
+  try {
+    showError(""); // Clear any errors
+    
+    // Check if we should auto-start (button was "Continue Cleanup")
+    const shouldAutoStart = resetButton.textContent === "Continue Cleanup";
+    
+    // Clear the stored state from storage
+    await chrome.storage.local.remove("savezero.extensionState");
+    
+    // Set currentState to null locally - this will hide the cleanup card
+    currentState = null;
+    
+    // Update UI immediately with null state
+    render();
+    
+    // Re-check the confirmation checkbox for safety on shared computers
+    const stored = await chrome.storage.local.get('savezero.lastUser');
+    const lastUser = stored['savezero.lastUser'];
+    
+    // Try to detect current user
+    if (activeTab?.id && isSavedPage) {
+      try {
+        const [userCheck] = await chrome.scripting.executeScript({
+          target: { tabId: activeTab.id },
+          func: () => {
+            const scripts = document.querySelectorAll('script[type="application/ld+json"], script:not([src])');
+            for (const script of scripts) {
+              try {
+                const text = script.textContent;
+                if (text.includes('username')) {
+                  const usernameMatch = text.match(/"username"\s*:\s*"([^"]+)"/);
+                  if (usernameMatch && usernameMatch[1]) {
+                    return usernameMatch[1];
+                  }
+                }
+              } catch (e) {}
+            }
+            return null;
+          }
+        });
+        
+        const currentUser = userCheck?.result;
+        
+        // Keep checkbox checked only if same user
+        if (currentUser && lastUser && currentUser === lastUser) {
+          confirmAction.checked = true;
+        } else {
+          confirmAction.checked = false;
+        }
+      } catch (e) {
+        confirmAction.checked = false;
+      }
+    } else {
+      confirmAction.checked = false;
+    }
+    
+    // Update UI again with checkbox state
+    render();
+    
+    // If should auto-start and conditions are met, start cleanup
+    // The START command will create fresh state automatically
+    if (shouldAutoStart && confirmAction.checked && isSavedPage && visiblePostCount > 0) {
+      await sendCommand("SAVEZERO_START");
+    }
+  } catch (error) {
+    showError(error.message || "Could not reset cleanup state.");
+    render();
+  }
+});
 pauseButton.addEventListener("click", () => void sendCommand("SAVEZERO_PAUSE"));
 resumeButton.addEventListener("click", () => void sendCommand("SAVEZERO_RESUME"));
 stopButton.addEventListener("click", () => void sendCommand("SAVEZERO_STOP"));

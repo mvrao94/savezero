@@ -349,9 +349,18 @@
           }
           idleScans += 1;
           if (idleScans >= 5) {
-            throw new NeedsAttention(
-              "No new posts loaded. SaveZero stopped without claiming the collection is empty."
-            );
+            const totalProcessed = state.removedCount + state.skippedCount;
+            let message;
+            
+            if (totalProcessed === 0) {
+              message = "No posts were processed. The visible posts may have already been unsaved, or Instagram isn't loading properly. Refresh the page and try again.";
+            } else if (state.removedCount > 0) {
+              message = `Processed ${totalProcessed} post${totalProcessed === 1 ? '' : 's'}. No more posts loaded after scrolling. If you see posts still visible, they may already be unsaved. Refresh to confirm.`;
+            } else {
+              message = `Checked ${totalProcessed} post${totalProcessed === 1 ? '' : 's'} - all were already unsaved. No more posts loaded. Refresh Instagram to confirm the collection state.`;
+            }
+            
+            throw new NeedsAttention(message);
           }
           window.scrollTo({ top: document.body.scrollHeight, behavior: "auto" });
           await controlledDelay(2000);
@@ -369,12 +378,12 @@
         if (result === "removed") {
           await persist({
             removedCount: state.removedCount + 1,
-            message: "Removal confirmed by Instagram."
+            message: "Post removed successfully."
           });
         } else {
           await persist({
             skippedCount: state.skippedCount + 1,
-            message: "This post was already unsaved."
+            message: "Post was already unsaved."
           });
         }
         await cooldown();
@@ -403,8 +412,10 @@
   }
 
   async function getSnapshot(tabId) {
+    // Always read fresh from storage, don't trust in-memory state
     const result = await chrome.storage.local.get(STATE_KEY);
     const stored = result[STATE_KEY];
+    
     if (stored && stored.tabId === tabId) {
       state = stored;
       if (!runActive && (state.status === "running" || state.status === "paused")) {
@@ -413,13 +424,18 @@
           message: "The page was refreshed or the run was interrupted. Verify Instagram before continuing."
         });
       }
+      return {
+        state,
+        visiblePostCount: isSavedCollectionPage() ? visiblePostCount() : 0
+      };
     } else {
-      state = stored || initialState(tabId);
+      // No stored state for this tab - return fresh initial state
+      const freshState = initialState(tabId);
+      return {
+        state: freshState,
+        visiblePostCount: isSavedCollectionPage() ? visiblePostCount() : 0
+      };
     }
-    return {
-      state,
-      visiblePostCount: isSavedCollectionPage() ? visiblePostCount() : 0
-    };
   }
 
   async function handleMessage(message) {
@@ -432,24 +448,26 @@
       return getSnapshot(tabId);
     }
 
-    const storedResult = await chrome.storage.local.get(STATE_KEY);
-    const stored = storedResult[STATE_KEY];
-    state = stored || initialState(tabId);
-
     if (message.type === "SAVEZERO_START") {
       if (!isSavedCollectionPage()) {
         throw new Error("Open an Instagram saved-post collection before starting.");
       }
-      if (runActive || (stored && (stored.status === "running" || stored.status === "paused"))) {
+      
+      // Always start fresh - ignore any stored state
+      if (runActive) {
         throw new Error("A cleanup is already active. Switch to its Instagram tab to control it.");
       }
+      
       if (!visiblePostCount()) {
         throw new Error("No saved posts are currently visible. Wait for the collection to load.");
       }
+      
       await loadSpeedSettings();
       runActive = true;
       pauseRequested = false;
       stopRequested = false;
+      
+      // Create fresh state with zero counts
       state = {
         ...initialState(tabId),
         status: "running",
@@ -458,6 +476,13 @@
       await persist(state);
       void executeRun();
       return { state, visiblePostCount: visiblePostCount() };
+    }
+
+    // For pause/resume/stop, load stored state if needed
+    const storedResult = await chrome.storage.local.get(STATE_KEY);
+    const stored = storedResult[STATE_KEY];
+    if (!state || !runActive) {
+      state = stored || initialState(tabId);
     }
 
     if (!runActive || state.tabId !== tabId) {
