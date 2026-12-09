@@ -271,6 +271,48 @@ async function connectToPage() {
     });
     currentState = response.state;
     visiblePostCount = response.visiblePostCount;
+    
+    // Detect current Instagram user and check if user changed
+    const [userCheck] = await chrome.scripting.executeScript({
+      target: { tabId: activeTab.id },
+      func: () => {
+        // Try to detect username from page
+        const scripts = document.querySelectorAll('script[type="application/ld+json"], script:not([src])');
+        for (const script of scripts) {
+          try {
+            const text = script.textContent;
+            if (text.includes('username')) {
+              const usernameMatch = text.match(/"username"\s*:\s*"([^"]+)"/);
+              if (usernameMatch && usernameMatch[1]) {
+                return usernameMatch[1];
+              }
+            }
+          } catch (e) {}
+        }
+        
+        if (window._sharedData?.config?.viewer?.username) {
+          return window._sharedData.config.viewer.username;
+        }
+        
+        return null;
+      }
+    });
+    
+    const currentUsername = userCheck?.result;
+    if (currentUsername) {
+      const stored = await chrome.storage.local.get('savezero.lastUser');
+      const lastUser = stored['savezero.lastUser'];
+      
+      if (lastUser && lastUser !== currentUsername) {
+        // Different user detected - uncheck the confirmation
+        confirmAction.checked = false;
+        await chrome.storage.local.set({ 'savezero.lastUser': currentUsername });
+      } else if (!lastUser) {
+        // First time - save current user
+        await chrome.storage.local.set({ 'savezero.lastUser': currentUsername });
+      }
+    }
+    
     showError("");
   } catch (error) {
     isSavedPage = false;
