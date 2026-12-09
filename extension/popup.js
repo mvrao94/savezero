@@ -184,6 +184,10 @@ function render() {
 
   startButton.disabled = !ready || !confirmAction.checked || busy;
   confirmAction.disabled = !ready || busy;
+  
+  // Hide confirmation checkbox when cleanup is running or complete
+  confirmAction.parentElement.hidden = busy || (state && state.status === "completed");
+  
   pauseButton.hidden = !state || state.status !== "running";
   resumeButton.hidden = !state || state.status !== "paused";
   stopButton.hidden = !busy;
@@ -299,90 +303,85 @@ async function openSavedInNewTab() {
       await Promise.race([permissionPromise, timeoutPromise]);
     }
 
-    // Check if we already have username cached
-    const cached = await chrome.storage.local.get('savezero.username');
-    let profilePath = cached['savezero.username'] || null;
+    // Always detect username fresh (don't use cache to avoid shared computer issues)
+    const existingTabs = await chrome.tabs.query({ url: "*://www.instagram.com/*" });
+    let detectionTabId = null;
 
-    // If no cached username, try to detect it
-    if (!profilePath) {
-      const existingTabs = await chrome.tabs.query({ url: "*://www.instagram.com/*" });
-      let detectionTabId = null;
-
-      if (existingTabs.length > 0) {
-        // Use existing Instagram tab for detection
-        detectionTabId = existingTabs[0].id;
-      } else {
-        // Create a temporary tab for detection
-        const tempTab = await chrome.tabs.create({
-          url: INSTAGRAM_ORIGIN,
-          windowId: activeTab.windowId,
-          active: false
-        });
-        detectionTabId = tempTab.id;
-        await waitForTabLoad(detectionTabId);
-      }
-
-      // Try to detect username
-      const [usernameCheck] = await chrome.scripting.executeScript({
-        target: { tabId: detectionTabId },
-        func: () => {
-          // Check script tags for username in JSON data
-          const scripts = document.querySelectorAll('script[type="application/ld+json"], script:not([src])');
-          for (const script of scripts) {
-            try {
-              const text = script.textContent;
-              if (text.includes('username')) {
-                const usernameMatch = text.match(/"username"\s*:\s*"([^"]+)"/);
-                if (usernameMatch && usernameMatch[1]) {
-                  return '/' + usernameMatch[1] + '/';
-                }
-              }
-            } catch (e) {}
-          }
-          
-          // Check meta tags
-          const ogUrl = document.querySelector('meta[property="og:url"]');
-          if (ogUrl) {
-            const match = ogUrl.content.match(/instagram\.com\/([^/?]+)/);
-            if (match && match[1]) {
-              return '/' + match[1] + '/';
-            }
-          }
-          
-          // Check window._sharedData
-          if (window._sharedData?.config?.viewer?.username) {
-            return '/' + window._sharedData.config.viewer.username + '/';
-          }
-          
-          // Check current URL if on a profile page
-          const path = window.location.pathname;
-          const parts = path.split('/').filter(p => p);
-          if (parts.length === 1) {
-            return '/' + parts[0] + '/';
-          }
-          
-          return null;
-        }
+    if (existingTabs.length > 0) {
+      // Use existing Instagram tab for detection
+      detectionTabId = existingTabs[0].id;
+    } else {
+      // Create a temporary tab for detection
+      const tempTab = await chrome.tabs.create({
+        url: INSTAGRAM_ORIGIN,
+        windowId: activeTab.windowId,
+        active: false
       });
-      
-      profilePath = usernameCheck?.result || null;
-      
-      // Cache the username if found
-      if (profilePath) {
-        await chrome.storage.local.set({ 'savezero.username': profilePath });
-      }
+      detectionTabId = tempTab.id;
+      await waitForTabLoad(detectionTabId);
     }
 
+    // Try to detect username (and verify user is logged in)
+    const [usernameCheck] = await chrome.scripting.executeScript({
+      target: { tabId: detectionTabId },
+      func: () => {
+        // Check if on login page
+        if (document.querySelector('input[name="username"]') || 
+            window.location.pathname.includes('/accounts/login')) {
+          return null; // Not logged in
+        }
+
+        // Check script tags for username in JSON data
+        const scripts = document.querySelectorAll('script[type="application/ld+json"], script:not([src])');
+        for (const script of scripts) {
+          try {
+            const text = script.textContent;
+            if (text.includes('username')) {
+              const usernameMatch = text.match(/"username"\s*:\s*"([^"]+)"/);
+              if (usernameMatch && usernameMatch[1]) {
+                return '/' + usernameMatch[1] + '/';
+              }
+            }
+          } catch (e) {}
+        }
+        
+        // Check meta tags
+        const ogUrl = document.querySelector('meta[property="og:url"]');
+        if (ogUrl) {
+          const match = ogUrl.content.match(/instagram\.com\/([^/?]+)/);
+          if (match && match[1]) {
+            return '/' + match[1] + '/';
+          }
+        }
+        
+        // Check window._sharedData
+        if (window._sharedData?.config?.viewer?.username) {
+          return '/' + window._sharedData.config.viewer.username + '/';
+        }
+        
+        // Check current URL if on a profile page
+        const path = window.location.pathname;
+        const parts = path.split('/').filter(p => p);
+        if (parts.length === 1) {
+          return '/' + parts[0] + '/';
+        }
+        
+        return null;
+      }
+    });
+    
+    const profilePath = usernameCheck?.result || null;
+
     if (!profilePath) {
-      throw new Error("Could not detect your Instagram username. Please visit your Instagram profile first, then try again.");
+      throw new Error("Could not detect your Instagram username. Please log in to Instagram and visit your profile, then try again.");
     }
     
     // Create or reuse tab for saved posts
-    const existingTabs = await chrome.tabs.query({ url: "*://www.instagram.com/*" });
+    const savedPostsTabs = await chrome.tabs.query({ url: "*://www.instagram.com/*" });
     let savedTab;
     
     // Check if any existing tab is already on saved posts
-    for (const tab of existingTabs) {
+    for (const tab of savedPostsTabs) {
       if (tab.url && tab.url.includes('/saved/')) {
         savedTab = tab;
         break;
@@ -503,9 +502,6 @@ async function sendCommand(type) {
       throw new Error(response.error);
     }
     currentState = response.state;
-    if (type === "SAVEZERO_START") {
-      confirmAction.checked = false;
-    }
     render();
   } catch (error) {
     showError(error.message || "SaveZero could not complete that action.");
