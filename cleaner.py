@@ -77,7 +77,7 @@ logging.basicConfig(
     format="%(asctime)s [%(levelname)s] %(message)s",
     handlers=[
         logging.StreamHandler(sys.stdout),
-        logging.FileHandler("instagram_cleaner.log", mode="a", encoding="utf-8"),
+        logging.FileHandler("savezero.log", mode="a", encoding="utf-8"),
     ],
 )
 logger = logging.getLogger("SaveZero")

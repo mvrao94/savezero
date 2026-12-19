@@ -33,7 +33,7 @@ SaveZero is currently in early development. Security updates will be provided fo
 ### Data Privacy
 
 - SaveZero does not send analytics or telemetry.
-- Logs are stored locally in `instagram_cleaner.log` and may include account URLs, post URLs/shortcodes, and progress counts. Review logs before sharing them.
+- Logs are stored locally in `savezero.log` and may include account URLs, post URLs/shortcodes, and progress counts. Review logs before sharing them.
 - The Chrome profile and GraphQL request cache persist locally and may contain session-related data.
 
 ## Reporting a Vulnerability

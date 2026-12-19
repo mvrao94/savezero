@@ -30,7 +30,7 @@ ENV/
 
 # Logs
 *.log
-instagram_cleaner.log
+savezero.log
 
 # Selenium & Browser Sessions
 .wdm/
