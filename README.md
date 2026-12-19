@@ -119,23 +119,27 @@ python cleaner.py --help
 # or, after pip install .:
 savezero --help
 
-usage examples:
+usage: cleaner.py [-h] [-u USERNAME] [-m {api,ui}] [--url URL]
+
+SaveZero - Programmatically traverse and unsave thousands of Instagram saved posts.
+
+options:
+  -h, --help            show this help message and exit
+  -u, --username USERNAME
+                        Instagram username to clear saved posts for.
+  -m, --mode {api,ui}   Clearing engine mode: 'api' (in-browser request
+                        replay) or 'ui' (visual modal clicks).
+  --url URL             Direct custom URL for a specific saved collection.
+
+Examples:
   python cleaner.py --username your_instagram_username
   run.bat --username your_instagram_username
   ./run.sh --username your_instagram_username
   savezero --username your_instagram_username
-  savezero --url "https://www.instagram.com/your_username/saved/all-posts/"
-  savezero --username your_instagram_username --mode ui
+  savezero --url https://www.instagram.com/your_username/saved/all-posts/
 
-options:
-  -h, --help            Show this help message and exit
-  -u, --username USER   Instagram username to clear saved posts for
-  -m, --mode {api,ui}   Clearing mode: 'api' (in-browser request replay) or 'ui' (visual clicks)
-  --url URL             Direct custom URL for a specific saved collection
-
-If `--mode` is omitted, API mode is selected by default. API mode is the fast mode; use `--mode ui` only when visual browser interaction is needed.
-
-The `run.bat` and `run.sh` launchers create or select a Python environment and install missing dependencies.
+If --username is omitted, INSTAGRAM_USERNAME is read from .env; otherwise SaveZero prompts for it.
+The run.bat and run.sh launchers create a project environment and install missing dependencies automatically.
 ```
 
 ---

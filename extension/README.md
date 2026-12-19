@@ -50,10 +50,10 @@ Keep the Instagram tab open while a run is active. The popup can be closed and r
 ## Current scope
 
 - Uses visible page controls and confirms the "Save" state before counting a removal.
-- Processes one post at a time and includes pauses based on SaveZero's existing UI-mode defaults.
+- Processes one post at a time using the selected speed preset (**Standard** ~760/hour, **Fast** ~1,800/hour, or **Aggressive** ~2,400/hour).
 - Provides a Settings page with Appearance (System, Light, Dark), Speed (Standard, Fast, Aggressive), and completion/pause Notification controls that save locally; also respects reduced-motion preferences.
 - Stops for review if it cannot identify or confirm a post, if the page changes, or if Instagram displays a warning or challenge.
-- Stores only run status and counts in local extension storage.
+- Stores only run status, counts, and extension preferences (appearance theme, speed preset, and notification toggle) in local extension storage.
 - Does not yet provide undo, collection selection from the popup, backups, or language-independent selectors.
 
 The visible-post count is not the total collection size. This is an experimental tool: review the page before starting, and remember that pacing cannot guarantee Instagram will not restrict an account.

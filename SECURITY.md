@@ -103,8 +103,8 @@ Out of scope:
 We regularly review dependencies for known vulnerabilities. To check for security issues in dependencies:
 
 ```bash
-python -m pip install -r requirements-dev.txt
-python -m pip_audit
+python -m pip install -e . -r requirements-dev.txt
+python -m pip_audit --skip-editable
 ```
 
 ## Updates and Patches
