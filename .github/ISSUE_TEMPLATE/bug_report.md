@@ -38,7 +38,7 @@ Paste relevant log output here
 - **OS**: [e.g. Windows 11, macOS 14.0, Ubuntu 22.04]
 - **Python Version**: [e.g. 3.10.5]
 - **Chrome Version**: [e.g. 120.0.6099.109]
-- **SaveZero Version**: [e.g. 0.1.0]
+- **SaveZero Version**: [e.g. 0.2.1]
 - **Execution Mode**: [API or UI]
 
 ## Configuration

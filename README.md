@@ -96,7 +96,7 @@ The launcher prefers a local `.venv`, creates one when possible, and installs mi
 ```bash
 python cleaner.py --username your_instagram_username
 ```
-For this command, install the declared dependencies first (for example, `python -m pip install -r requirements.txt`). Installing the package with `pip install .` is optional.
+For this command, install the package and its dependencies first with `python -m pip install .` (or let `run.bat` / `run.sh` handle setup automatically).
 
 **Installed CLI:**
 ```bash

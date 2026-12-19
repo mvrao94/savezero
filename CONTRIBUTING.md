@@ -73,12 +73,11 @@ python -m venv .venv
 # On Linux/macOS:
 source .venv/bin/activate
 
-# Install dependencies
-pip install -r requirements.txt
-pip install -r requirements-dev.txt
-
-# Install in development mode
+# Install in editable mode with runtime dependencies
 pip install -e .
+
+# Install development/CI tools
+pip install -r requirements-dev.txt
 ```
 
 ### Running Tests
@@ -113,14 +112,17 @@ Before submitting a PR:
 
 ```
 savezero/
-├── cleaner.py          # Main automation logic
-├── config.py           # Configuration and selectors
-├── tests/              # Unit tests
-├── run.bat            # Windows launcher
-├── run.sh             # Unix launcher
-├── requirements.txt   # Python dependencies
-├── pyproject.toml    # Package configuration
-└── README.md         # User documentation
+├── cleaner.py            # Main automation logic
+├── config.py             # Configuration and selectors
+├── docs/                 # Extension screenshots and documentation assets
+├── extension/            # Experimental Chrome extension (Manifest V3)
+├── tests/                # Unit tests
+├── index.html            # GitHub Pages landing page
+├── run.bat               # Windows launcher
+├── run.sh                # Unix launcher
+├── pyproject.toml        # Package configuration and dependencies
+├── requirements-dev.txt  # Development and CI tooling
+└── README.md             # User documentation
 ```
 
 ## Commit Message Guidelines

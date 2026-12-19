@@ -33,11 +33,15 @@ This is a manual installation; the extension is not currently listed in the Chro
 
 These screenshots show sample UI states and counts; they do not show a live Instagram account.
 
-## Appearance settings
+## Settings
 
-Open **Settings** using the gear button in the popup. **System** follows your device's appearance; **Light** and **Dark** set the popup theme explicitly. The choice saves automatically on this device and does not affect cleanup behavior. SaveZero also respects your reduced-motion preference.
+Open **Settings** using the gear button in the popup. Changes save automatically on this device:
 
-![SaveZero Appearance settings with Dark selected](https://raw.githubusercontent.com/mvrao94/savezero/main/docs/screenshots/extension-settings-dark.png)
+- **Appearance:** Choose **System** (follows your device's appearance), **Light**, or **Dark**. SaveZero also respects your reduced-motion preference.
+- **Speed:** Choose **Standard** (safest, ~760/hour), **Fast** (~1,800/hour), or **Aggressive** (risky, ~2,400/hour; higher rate-limit risk).
+- **Notifications:** Toggle desktop notifications when a run finishes or pauses.
+
+![SaveZero Settings with Dark appearance selected](https://raw.githubusercontent.com/mvrao94/savezero/main/docs/screenshots/extension-settings-dark.png)
 
 The optional Instagram site permission is requested only when you choose **Open Saved in a new tab**. Chrome remembers the grant until you revoke it in the extension's site-access settings. It enables SaveZero to read the visible profile link and open its All posts Saved route. Opening the Saved page does not start cleanup; cleanup still requires you to reopen SaveZero, review the page, and explicitly confirm **Start cleanup**.
 
@@ -47,7 +51,7 @@ Keep the Instagram tab open while a run is active. The popup can be closed and r
 
 - Uses visible page controls and confirms the "Save" state before counting a removal.
 - Processes one post at a time and includes pauses based on SaveZero's existing UI-mode defaults.
-- Provides an Appearance-only Settings page with System, Light, and Dark choices that save locally; also respects reduced-motion preferences.
+- Provides a Settings page with Appearance (System, Light, Dark), Speed (Standard, Fast, Aggressive), and completion/pause Notification controls that save locally; also respects reduced-motion preferences.
 - Stops for review if it cannot identify or confirm a post, if the page changes, or if Instagram displays a warning or challenge.
 - Stores only run status and counts in local extension storage.
 - Does not yet provide undo, collection selection from the popup, backups, or language-independent selectors.

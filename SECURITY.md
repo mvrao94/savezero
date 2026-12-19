@@ -87,7 +87,7 @@ Out of scope:
 2. **Use a dedicated Chrome profile**: Don't use your main profile for automation
 3. **Start small**: Test on a small collection first
 4. **Monitor for action blocks**: Stop immediately if Instagram shows warnings
-5. **Keep dependencies updated**: Run `pip install --upgrade -r requirements.txt` regularly
+5. **Keep dependencies updated**: Run `python -m pip install --upgrade .` regularly
 6. **Use on trusted networks**: Avoid running on public Wi-Fi
 7. **Backup important saved posts**: Screenshot or note any posts you want to keep
 
@@ -103,8 +103,8 @@ Out of scope:
 We regularly review dependencies for known vulnerabilities. To check for security issues in dependencies:
 
 ```bash
-pip install safety
-safety check -r requirements.txt
+python -m pip install -r requirements-dev.txt
+python -m pip_audit
 ```
 
 ## Updates and Patches

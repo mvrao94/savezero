@@ -26,4 +26,4 @@ Any additional context that might help us answer your question.
 
 - **OS**: [e.g. Windows 11, macOS, Linux]
 - **Python Version**: [e.g. 3.10.5]
-- **SaveZero Version**: [e.g. 0.1.0]
+- **SaveZero Version**: [e.g. 0.2.1]
